@@ -95,6 +95,21 @@ def calc_rsi(series, period=14):
     gain = d.clip(lower=0).ewm(alpha=1 / period, adjust=False).mean()
     loss = (-d.clip(upper=0)).ewm(alpha=1 / period, adjust=False).mean()
     return 100 - (100 / (1 + gain / loss))
+   FH_KEY = st.secrets.get("FINNHUB_KEY", "")
+
+@st.cache_data(ttl=20)
+def fh_quote(sym):
+    if not FH_KEY or not sym or sym.startswith("^"):
+        return None
+    try:
+        base = "https://" + "finnhub.io/api/v1/quote?symbol="
+        data = pd.io.json.loads(urllib.request.urlopen(base + sym + "&token=" + FH_KEY, timeout=3).read().decode("utf-8"))
+        c = float(data.get("c") or 0)
+        dp = float(data.get("dp") or 0)
+        return (c, dp) if c > 0 else None
+    except Exception:
+        return None
+
 
 @st.cache_data(ttl=180)
 def get_market_pulse():
@@ -124,6 +139,14 @@ def fetch_live_quotes(tickers_tuple):
     t_list = [t for t in tickers_tuple if t]
     if not t_list:
         return quotes
+    f FH_KEY:
+        for t in t_list[:25]:
+            q = fh_quote(t)
+            if q:
+                quotes[t] = q
+        if len(quotes) == len(t_list):
+            return quotes
+
     try:
         data = yf.download(t_list, period="5d", group_by="ticker", auto_adjust=True, progress=False)
         for t in t_list:
@@ -201,6 +224,17 @@ def fetch_intel(sym):
                 raw_items.append((title, link))
     except Exception:
         pass
+    if FH_KEY:
+        try:
+            d_to = pd.Timestamp.now().strftime("%Y-%m-%d")
+            d_fr = (pd.Timestamp.now() - pd.Timedelta(days=5)).strftime("%Y-%m-%d")
+            n_base = "https://" + "finnhub.io/api/v1/company-news?symbol="
+            f_url = n_base + sym + "&from=" + d_fr + "&to=" + d_to + "&token=" + FH_KEY
+            for item in pd.io.json.loads(urllib.request.urlopen(f_url, timeout=4).read().decode("utf-8"))[:8]:
+                if item.get("headline"):
+                    raw_items.append((item["headline"], item.get("url", "")))
+        except Exception:
+            pass
 
     try:
         q = urllib.parse.quote(f"{sym} stock")
