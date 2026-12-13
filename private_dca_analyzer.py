@@ -5,6 +5,7 @@ import streamlit as st
 import yfinance as yf
 import pandas as pd
 import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
 st.set_page_config(page_title="Daily Trading Terminal", layout="wide")
 
@@ -196,22 +197,66 @@ else:
         m4.metric("Short Float / Earnings", short_str, f"Next Earn: {earn_dt}")
         m5.metric("1Y Analyst Target", upside, f"Target: ${tgt}" if tgt else "No target")
 
+        t1, t2, t3 = st.columns(3)
+        show_bb = t1.checkbox("Show Bollinger Bands (20, 2)", value=True)
+        show_sr = t2.checkbox("Show Support & Resistance (30D)", value=True)
+        show_sma = t3.checkbox("Show SMA 20 / 50 / 200", value=True)
+
         dh = h["Close"].diff()
         g_s = dh.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
         l_s = (-dh.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
         rs_s = 100 - (100 / (1 + g_s / l_s))
 
-        fig = go.Figure([
-            go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price"),
-            go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.5)),
-            go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.5)),
-            go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#EF4444", width=1.5))
-        ])
+        fig = make_subplots(
+            rows=2, cols=1, shared_xaxes=True,
+            vertical_spacing=0.04, row_heights=[0.76, 0.24]
+        )
+
+        fig.add_trace(
+            go.Candlestick(
+                x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"],
+                name="Price", increasing_line_color="#22C55E", decreasing_line_color="#EF4444"
+            ),
+            row=1, col=1
+        )
+
+        if show_bb:
+            bb_mid = h["Close"].rolling(20).mean()
+            bb_std = h["Close"].rolling(20).std()
+            bb_up = bb_mid + 2 * bb_std
+            bb_dn = bb_mid - 2 * bb_std
+            fig.add_trace(go.Scatter(x=h.index, y=bb_up, name="BB Upper", line=dict(color="rgba(56, 189, 248, 0.45)", width=1, dash="dot")), row=1, col=1)
+            fig.add_trace(go.Scatter(x=h.index, y=bb_dn, name="BB Lower", fill="tonexty", fillcolor="rgba(56, 189, 248, 0.07)", line=dict(color="rgba(56, 189, 248, 0.45)", width=1, dash="dot")), row=1, col=1)
+
+        if show_sma:
+            fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.4)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.4)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#A855F7", width=1.6)), row=1, col=1)
+
+        if show_sr:
+            recent = h.tail(30)
+            res_lvl = float(recent["High"].max())
+            sup_lvl = float(recent["Low"].min())
+            fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
+            fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
+
         for dt in rs_s[rs_s < 35].index:
-            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.15, line_width=0)
+            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
         for dt in rs_s[rs_s > 70].index:
-            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.15, line_width=0)
-        fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
+            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
+
+        vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
+        fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
+        fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
+
+        fig.update_layout(
+            height=560,
+            xaxis_rangeslider_visible=False,
+            margin=dict(l=0, r=0, t=20, b=0),
+            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0)
+        )
+        fig.update_yaxes(title_text="Price ($)", row=1, col=1)
+        fig.update_yaxes(title_text="Volume", row=2, col=1)
         st.plotly_chart(fig, use_container_width=True)
 
     st.subheader(f"🔮 What-If Scenario Simulator: {picked}")
