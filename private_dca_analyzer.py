@@ -69,7 +69,7 @@ def fetch_intel(sym):
         pass
 
     try:
-        rss_url = "https://" + "https://google.com" + sym + "+stock&hl=en-US&gl=US&ceid=US:en"
+       "https://" + "https://google.com" + sym + "+stock&hl=en-US&gl=US&ceid=US:en"
         xml_data = urllib.request.urlopen(rss_url, timeout=5).read()
         root = ET.fromstring(xml_data)
         for item in root.findall(".//item")[:8]:
@@ -191,9 +191,10 @@ else:
         on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=480
     )
 
-    idx = grid.selection.rows[0] if grid.selection.rows else 0
-
+       idx = grid.selection.rows[0] if grid.selection.rows else 0
+    picked = board.iloc[idx]["Symbol"]
     row = board.iloc[idx]
+
 
     st.divider()
     ins_df, catalysts, risks, upside, tgt, short_str, earn_dt = fetch_intel(picked)
