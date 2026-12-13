@@ -67,18 +67,20 @@ if not h.empty:
     fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
     st.plotly_chart(fig, use_container_width=True)
 
-    c1, c2 = st.columns(2)
-    with c1:
-        st.subheader("Insider Transactions")
-        st.dataframe(ins_df, use_container_width=True, hide_index=True) if not ins_df.empty else st.caption("No recent insider filings.")
-    with c2:
-        st.subheader("Latest News & Sentiment")
-        if headlines:
-            for item in headlines:
-                st.write(item)
-        else:
-            st.caption("No recent headlines.")
-live_refresh = st.sidebar.checkbox("Live 5m Refresh")
+c1, c2 = st.columns(2)
+with c1:
+    st.subheader("Insider Transactions")
+    if not ins_df.empty:
+        st.dataframe(ins_df, use_container_width=True, hide_index=True)
+    else:
+        st.caption("No recent insider filings.")
+with c2:
+    st.subheader("Latest News & Sentiment")
+    if headlines:
+        for item in headlines:
+            st.write(item)
+    else:
+        st.caption("No recent headlines.")
 
 if live_refresh:
     time.sleep(300)
