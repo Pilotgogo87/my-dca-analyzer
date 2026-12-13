@@ -422,30 +422,42 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                 abv = live_px >= vwap
                 avg_v = float(d_sub["Volume"].iloc[:-1].mean()) if len(d_sub) > 1 else float(d_sub["Volume"].mean())
                 r_vol = float(t_bars["Volume"].sum()) / max(1.0, avg_v)
-                rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
+                               rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
                 ema9 = float(sub["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
+                bar_vol_avg = float(sub["Volume"].iloc[-21:-1].mean()) if len(sub) > 21 else float(sub["Volume"].mean())
+                bar_spike = float(sub["Volume"].iloc[-1]) / max(1.0, bar_vol_avg)
+                bar_chg = ((live_px / float(sub["Close"].iloc[-2])) - 1) * 100
 
-                if chg_p >= 12 and abv and r_vol >= 1.5 and rsi_5 < 72 and live_px >= ema9:
-                    act = "🚀 CATCH EARLY SQUEEZE"
+                if bar_spike >= 4.0 and bar_chg >= 2.0 and abv and live_px >= ema9 and chg_p < 25 and rsi_5 < 75:
+                    act = "⚡ EARLY IGNITION"
+                    prio = 1
+                elif chg_p >= 10 and abv and r_vol >= 1.5 and rsi_5 < 72 and live_px >= ema9:
+                    act = "🚀 CATCH SQUEEZE"
+                    prio = 2
                 elif chg_p >= 25 and (rsi_5 >= 74 or live_px < ema9):
                     act = "💰 TAKE +20-50% PROFIT"
-                elif abv and r_vol >= 2.0 and rsi_5 < 68:
-                    act = "👀 BUILDING MOMENTUM"
+                    prio = 3
+                elif abv and (r_vol >= 2.0 or bar_spike >= 2.5) and rsi_5 < 68:
+                    act = "👀 VOLUME BUILDING"
+                    prio = 4
                 elif not abv:
                     act = "🛑 BELOW VWAP (AVOID)"
+                    prio = 6
                 else:
                     act = "⚪ WATCH"
+                    prio = 5
 
-                m_rows.append({"Symbol": s, "Live Price": live_px, "Move %": chg_p, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Status": "Above VWAP" if abv else "Below VWAP", "Scalp Signal": act})
+                m_rows.append({"Prio": prio, "Symbol": s, "Live Price": live_px, "Move %": chg_p, "5m Spike": bar_spike, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Scalp Signal": act})
             except Exception:
                 continue
 
         if not m_rows:
             st.warning("No stocks matched your price range right now. Try adjusting Min/Max price above.")
         else:
-            run_df = pd.DataFrame(m_rows).sort_values(by=["Move %", "Rel Vol"], ascending=False).reset_index(drop=True)
-            s_pal = {"🚀 CATCH EARLY SQUEEZE": "background-color:#22C55E;color:white;font-weight:bold", "💰 TAKE +20-50% PROFIT": "background-color:#F59E0B;color:black;font-weight:bold", "👀 BUILDING MOMENTUM": "background-color:#3B82F6;color:white;font-weight:bold", "🛑 BELOW VWAP (AVOID)": "background-color:#EF4444;color:white", "⚪ WATCH": "background-color:#374151;color:white"}
-            s_grid = st.dataframe(run_df.style.map(lambda v: s_pal.get(v, ""), subset=["Scalp Signal"]).format({"Live Price": "${:.4f}", "Move %": "{:+.2f}%", "Rel Vol": "{:.1f}x", "5m RSI": "{:.1f}", "VWAP": "${:.4f}"}), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=380)
+            run_df = pd.DataFrame(m_rows).sort_values(by=["Prio", "5m Spike", "Move %"], ascending=[True, False, False]).drop(columns=["Prio"]).reset_index(drop=True)
+            s_pal = {"⚡ EARLY IGNITION": "background-color:#8B5CF6;color:white;font-weight:bold", "🚀 CATCH SQUEEZE": "background-color:#22C55E;color:white;font-weight:bold", "💰 TAKE +20-50% PROFIT": "background-color:#F59E0B;color:black;font-weight:bold", "👀 VOLUME BUILDING": "background-color:#3B82F6;color:white;font-weight:bold", "🛑 BELOW VWAP (AVOID)": "background-color:#EF4444;color:white", "⚪ WATCH": "background-color:#374151;color:white"}
+            s_grid = st.dataframe(run_df.style.map(lambda v: s_pal.get(v, ""), subset=["Scalp Signal"]).format({"Live Price": "${:.4f}", "Move %": "{:+.2f}%", "5m Spike": "{:.1f}x", "Rel Vol": "{:.1f}x", "5m RSI": "{:.1f}", "VWAP": "${:.4f}"}), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=380)
+
             s_idx = s_grid.selection.rows[0] if s_grid.selection.rows else 0
             sel_r = run_df.iloc[s_idx]
             s_sym, e_px = sel_r["Symbol"], sel_r["Live Price"]
