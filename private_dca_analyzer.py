@@ -609,28 +609,6 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                 st.caption("Live option chain unavailable right now (market closed or weekend).")
 
 
-                call_wall = float(calls_df.loc[calls_df["openInterest"].idxmax(), "strike"]) if not calls_df.empty and calls_df["openInterest"].fillna(0).max() > 0 else 0.0
-                put_wall = float(puts_df.loc[puts_df["openInterest"].idxmax(), "strike"]) if not puts_df.empty and puts_df["openInterest"].fillna(0).max() > 0 else 0.0
-                w1, w2 = st.columns(2)
-                w1.metric("🧱 Call Resistance Wall (Max OI)", f"${call_wall:.2f}" if call_wall else "N/A")
-                w2.metric("🛡️ Put Support Wall (Max OI)", f"${put_wall:.2f}" if put_wall else "N/A")
-
-                cdf = calls_df if r_side == "calls" else puts_df
-                cdf["Vol/OI"] = (cdf["volume"].fillna(0) / cdf["openInterest"].replace(0, float("nan"))).fillna(0).round(2)
-                cheap = cdf[(cdf["lastPrice"] > 0.05) & (cdf["lastPrice"] <= max_op)].copy()
-                if r_side == "calls":
-                    cheap = cheap[cheap["strike"] >= cur_u * 0.98].sort_values(by=["Vol/OI", "volume"], ascending=False).head(8)
-                else:
-                    cheap = cheap[cheap["strike"] <= cur_u * 1.02].sort_values(by=["Vol/OI", "volume"], ascending=False).head(8)
-
-                if not cheap.empty:
-                    scols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "openInterest", "Vol/OI"] if c in cheap.columns]
-                    st.write(f"**🔥 Hottest Cheap {r_side.upper()} Sorted by Unusual Vol/OI (Expiry: {n_exp}):**")
-                    st.dataframe(cheap[scols], use_container_width=True, hide_index=True)
-except Exception:
-            st.caption("Live option chain unavailable right now (market closed or weekend).")
-
-
 else:
     add_s = st.sidebar.text_input("Add Ticker", placeholder="e.g. BURU").upper().strip()
     if st.sidebar.button("Add", use_container_width=True) and add_s:
