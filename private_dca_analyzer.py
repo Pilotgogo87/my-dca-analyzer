@@ -76,7 +76,8 @@ if "trades" not in st.session_state:
     st.session_state.trades = load_trades()
 
 st.sidebar.title("📈 Trading Control")
-nav_page = st.sidebar.radio("Navigation", ["📈 Daily Trading Terminal", "💼 My Real Portfolio (IBKR)"])
+nav_page = st.sidebar.radio("Navigation", ["📈 Daily Trading Terminal", "💼 My Real Portfolio (IBKR)", "🚀 Momentum & 0DTE Scalper"])
+
 st.sidebar.divider()
 
 include_prepost = st.sidebar.checkbox("Pre / After-Hours Prices", value=True)
