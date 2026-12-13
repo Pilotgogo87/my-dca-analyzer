@@ -19,7 +19,12 @@ def fetch_board(symbols):
         d = sub["Close"].diff()
         rsi = (100 - (100 / (1 + d.clip(lower=0).ewm(alpha=1/14, adjust=False).mean() / (-d.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()))).iloc[-1]
         drop = (sub["Close"].iloc[-1] / sub["Close"].max() - 1) * 100
-    def fetch_intel(sym):
+         z, m, act = classify_zone(rsi, drop, sub["Close"].iloc[-1] > sub["Close"].rolling(200).mean().iloc[-1], sub["Close"].iloc[-1] > sub["Close"].rolling(50).mean().iloc[-1], sub["Volume"].iloc[-1] / sub["Volume"].rolling(20).mean().iloc[-1])
+        out.append({"Symbol": s, "Price": round(sub["Close"].iloc[-1], 2), "RSI": round(rsi, 1), "Drop%": round(drop, 1), "Zone": z, "Action": act, "Mult": m})
+    return pd.DataFrame(out)
+
+@st.cache_data(ttl=3600)
+def fetch_intel(sym):
     tk = yf.Ticker(sym)
     ins = tk.insider_transactions.head(8) if tk.insider_transactions is not None else pd.DataFrame()
     news = []
@@ -32,11 +37,17 @@ def fetch_board(symbols):
     cur, tgt = info.get("currentPrice"), info.get("targetMeanPrice")
     upside = f"{((tgt / cur) - 1) * 100:+.1f}%" if cur and tgt else "N/A"
     return ins, news, upside, tgt
+
+saved = st.query_params.get("syms", "")
 if "syms" not in st.session_state: st.session_state.syms = [x for x in saved.split(",") if x] or STARTERS.copy()
 base = st.sidebar.number_input("Monthly Base ($)", 50, 10000, 500, 50)
 add_s = st.sidebar.text_input("Add Symbol").upper().strip()
 if st.sidebar.button("Add") and add_s and add_s not in st.session_state.syms:
     st.session_state.syms.append(add_s); st.query_params["syms"] = ",".join(st.session_state.syms); st.rerun()
+if st.sidebar.button("Reset"): st.session_state.syms = STARTERS.copy(); st.query_params["syms"] = ",".join(STARTERS); st.rerun()
+board = fetch_board(st.session_state.syms)
+board["Suggested$"] = (board["Mult"] * base).astype(int)
+
 palette = {"4X Extreme": "background-color:#8B5CF6;color:white", "3X Strong": "background-color:#22C55E;color:white", "2X Buy": "background-color:#14B8A6;color:white", "1X Hold": "background-color:#64748B;color:white", "Light Trim": "background-color:#F59E0B;color:black", "Strong Trim": "background-color:#EF4444;color:white"}
 grid = st.dataframe(board.style.map(lambda v: palette.get(v, ""), subset=["Zone"]), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True)
 picked = board.iloc[grid.selection.rows[0] if grid.selection.rows else 0]["Symbol"]
