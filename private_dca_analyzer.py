@@ -69,9 +69,10 @@ def fetch_intel(sym):
         pass
 
     try:
-       "https://" + "https://google.com" + sym + "+stock&hl=en-US&gl=US&ceid=US:en"
+        rss_url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
         xml_data = urllib.request.urlopen(rss_url, timeout=5).read()
         root = ET.fromstring(xml_data)
+
         for item in root.findall(".//item")[:8]:
             t_txt = item.findtext("title") or ""
             l_txt = item.findtext("link") or ""
