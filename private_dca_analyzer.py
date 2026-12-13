@@ -81,7 +81,8 @@ with c2:
             st.write(item)
     else:
         st.caption("No recent headlines.")
-
+live_refresh = st.sidebar.checkbox("Live 5m Refresh")
 if live_refresh:
     time.sleep(300)
     st.rerun()
+
