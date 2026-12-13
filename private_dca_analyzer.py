@@ -429,13 +429,8 @@ else:
     if not rows:
         st.warning("No stock data loaded. Click Reset Watchlist in the sidebar.")
     else:
-        full_board = pd.DataFrame(rows)
-               flt = st.radio(
-            "Filter Stocks",
-            ["All Stocks", "BUY Signals", "SELL / TRIM Signals", "Volume Spikes (>1.5x)", "Beating SPY"],
-            horizontal=True
-        )
-
+                full_board = pd.DataFrame(rows)
+        flt = st.radio("Filter Stocks", ["All Stocks", "BUY Signals", "SELL / TRIM Signals", "Volume Spikes (>1.5x)", "Beating SPY"], horizontal=True)
         if flt == "BUY Signals":
             board = full_board[full_board["Signal"].isin(["BUY", "STRONG BUY"])].reset_index(drop=True)
         elif flt == "SELL / TRIM Signals":
@@ -446,31 +441,13 @@ else:
             board = full_board[full_board["vs SPY"] > 0].reset_index(drop=True)
         else:
             board = full_board.copy()
-
         if board.empty:
-            st.info("No stocks match that filter right now. Showing full list.")
             board = full_board.copy()
 
         display_board = board.drop(columns=["Score"])
-        palette = {
-            "STRONG BUY": "background-color:#8B5CF6;color:white;font-weight:bold",
-            "BUY": "background-color:#22C55E;color:white;font-weight:bold",
-            "HOLD": "background-color:#374151;color:white",
-            "TRIM": "background-color:#F59E0B;color:black;font-weight:bold",
-            "SELL": "background-color:#EF4444;color:white;font-weight:bold"
-        }
-
+        palette = {"STRONG BUY": "background-color:#8B5CF6;color:white;font-weight:bold", "BUY": "background-color:#22C55E;color:white;font-weight:bold", "HOLD": "background-color:#374151;color:white", "TRIM": "background-color:#F59E0B;color:black;font-weight:bold", "SELL": "background-color:#EF4444;color:white;font-weight:bold"}
         st.caption("👇 Click the checkbox on the left of any stock to inspect its chart, news alerts, and risk plan.")
-        grid = st.dataframe(
-            display_board.style
-            .map(lambda v: palette.get(v, ""), subset=["Signal"])
-            .format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "vs SPY": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x"}, na_rep="—"),
-            on_select="rerun",
-            selection_mode="single-row",
-            use_container_width=True,
-            hide_index=True,
-            height=440
-        )
+        grid = st.dataframe(display_board.style.map(lambda v: palette.get(v, ""), subset=["Signal"]).format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "vs SPY": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x"}, na_rep="—"), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=440)
 
         idx = grid.selection.rows[0] if grid.selection.rows else 0
         picked = board.iloc[idx]["Symbol"]
@@ -478,7 +455,6 @@ else:
 
         st.divider()
         ins_df, catalysts, risks, upside, tgt, short_str, earn_dt = fetch_intel(picked)
-
         final_sig = row["Signal"]
         sig_reason = f"Technical Score {row['Setup']} | 1D RSI {row['1D RSI']:.1f} | VWAP {row['VWAP']}"
         if risks and not catalysts:
@@ -495,12 +471,7 @@ else:
         else:
             st.info(f"### {picked} — ACTION: {final_sig}\n{sig_reason}")
 
-        tab_chart, tab_whatif, tab_trades = st.tabs([
-            f"📊 {picked} Chart & Breaking News",
-            f"🔮 What-If & Position Risk Calculator",
-            f"💼 Quick Day-Trade Log ({len(st.session_state.trades)})"
-        ])
-
+        tab_chart, tab_whatif, tab_trades = st.tabs([f"📊 {picked} Chart & Breaking News", f"🔮 What-If & Position Risk Calculator", f"💼 Quick Day-Trade Log ({len(st.session_state.trades)})"])
         with tab_chart:
             tf = st.radio("Chart Timeframe", ["5m", "15m", "30m", "1H", "4H", "1D"], index=5, horizontal=True)
             if tf == "5m":
@@ -522,7 +493,6 @@ else:
                 atr = float(tr.rolling(14).mean().iloc[-1])
                 stop_px = max(0.01, row["Price"] - 1.5 * atr)
                 target_px = row["Price"] + 3.0 * atr
-
                 m1, m2, m3, m4, m5 = st.columns(5)
                 m1.metric("Live Price", f"${row['Price']:.2f}", f"{row['Chg%']:+.2f}% today")
                 m2.metric("Safe Stop-Loss", f"${stop_px:.2f}", f"ATR: ${atr:.2f}")
@@ -539,56 +509,45 @@ else:
                 rs_s = calc_rsi(h["Close"])
                 fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.60, 0.20, 0.20])
                 fig.add_trace(go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price", increasing_line_color="#22C55E", decreasing_line_color="#EF4444"), row=1, col=1)
-
                 if show_vwap:
                     tp = (h["High"] + h["Low"] + h["Close"]) / 3
                     vwap = (tp * h["Volume"]).groupby(h.index.date).cumsum() / h["Volume"].groupby(h.index.date).cumsum() if tf != "1D" else (tp * h["Volume"]).rolling(20).sum() / h["Volume"].rolling(20).sum()
                     fig.add_trace(go.Scatter(x=h.index, y=vwap, name="VWAP", line=dict(color="#38BDF8", width=2)), row=1, col=1)
-
                 if show_bb:
                     bb_mid, bb_std = h["Close"].rolling(20).mean(), h["Close"].rolling(20).std()
                     fig.add_trace(go.Scatter(x=h.index, y=bb_mid + 2 * bb_std, name="BB Upper", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
                     fig.add_trace(go.Scatter(x=h.index, y=bb_mid - 2 * bb_std, name="BB Lower", fill="tonexty", fillcolor="rgba(56,189,248,0.07)", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
-
                 if show_sma:
                     fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.4)), row=1, col=1)
                     fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.4)), row=1, col=1)
                     fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#A855F7", width=1.6)), row=1, col=1)
-
                 if show_sr:
                     recent = h.tail(30)
                     res_lvl, sup_lvl = float(recent["High"].max()), float(recent["Low"].min())
                     fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
                     fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
-
                 for tr_item in st.session_state.trades:
                     if tr_item["Symbol"] == picked:
                         fig.add_hline(y=tr_item["Entry"], line_dash="solid", line_color="#38BDF8", annotation_text=f"My Entry ${tr_item['Entry']:.2f}", annotation_position="top right", row=1, col=1)
                         fig.add_hline(y=tr_item["Stop"], line_dash="dot", line_color="#F59E0B", annotation_text=f"My Stop ${tr_item['Stop']:.2f}", annotation_position="bottom right", row=1, col=1)
-
                 step_map = {"5m": pd.Timedelta(minutes=5), "15m": pd.Timedelta(minutes=15), "30m": pd.Timedelta(minutes=30), "1H": pd.Timedelta(hours=1), "4H": pd.Timedelta(hours=4), "1D": pd.Timedelta(days=1)}
                 step = step_map[tf]
                 for dt in rs_s[rs_s < 35].index:
                     fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
                 for dt in rs_s[rs_s > 70].index:
                     fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
-
                 vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
                 fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
                 fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
-
                 macd_line = h["Close"].ewm(span=12, adjust=False).mean() - h["Close"].ewm(span=26, adjust=False).mean()
                 sig_line = macd_line.ewm(span=9, adjust=False).mean()
                 macd_hist = macd_line - sig_line
                 hist_colors = ["#22C55E" if v >= 0 else "#EF4444" for v in macd_hist]
                 fig.add_trace(go.Bar(x=h.index, y=macd_hist, name="MACD Hist", marker_color=hist_colors, opacity=0.7), row=3, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=macd_line, name="MACD", line=dict(color="#38BDF8", width=1.4)), row=3, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=sig_line, name="Signal", line=dict(color="#F59E0B", width=1.4)), row=3, col=1)
-fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
+                fig.add_trace(go.Scatter(x=h.index, y=macd_line, name="MACD", line=dict(color="#38BDF8", width=1.4)), row=3, col=1)
+                fig.add_trace(go.Scatter(x=h.index, y=sig_line, name="Signal", line=dict(color="#F59E0B", width=1.4)), row=3, col=1)
+                fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
 fig.update_layout(height=640, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0), legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0))
-fig.update_yaxes(title_text="Price ($)", row=1, col=1)
-fig.update_yaxes(title_text="Volume", row=2, col=1)
-fig.update_yaxes(title_text="MACD", row=3, col=1)
 st.plotly_chart(fig, use_container_width=True)
 else:
 stop_px = max(0.01, row["Price"] * 0.92)
@@ -649,23 +608,10 @@ pnl_d = (cur_p - tr_item["Entry"]) * tr_item["Shares"]
 pnl_p = ((cur_p / tr_item["Entry"]) - 1) * 100
 to_stop = ((cur_p / tr_item["Stop"]) - 1) * 100
 tot_pnl += pnl_d
-t_rows.append({
-"Symbol": s_name,
-"Shares": tr_item["Shares"],
-"Entry": tr_item["Entry"],
-"Live Price": cur_p,
-"Stop-Loss": tr_item["Stop"],
-"Distance to Stop": to_stop,
-"Open P&L ($)": pnl_d,
-"Open P&L (%)": pnl_p
-})
+t_rows.append({"Symbol": s_name, "Shares": tr_item["Shares"], "Entry": tr_item["Entry"], "Live Price": cur_p, "Stop-Loss": tr_item["Stop"], "Distance to Stop": to_stop, "Open P&L ($)": pnl_d, "Open P&L (%)": pnl_p})
 t_df = pd.DataFrame(t_rows)
 st.metric("Total Open Unrealized P&L", f"${tot_pnl:+,.2f}")
-st.dataframe(
-t_df.style.format({"Entry": "${:.2f}", "Live Price": "${:.2f}", "Stop-Loss": "${:.2f}", "Distance to Stop": "{:+.1f}%", "Open P&L ($)": "${:+,.2f}", "Open P&L (%)": "{:+.2f}%"}),
-use_container_width=True,
-hide_index=True
-)
+st.dataframe(t_df.style.format({"Entry": "${:.2f}", "Live Price": "${:.2f}", "Stop-Loss": "${:.2f}", "Distance to Stop": "{:+.1f}%", "Open P&L ($)": "${:+,.2f}", "Open P&L (%)": "{:+.2f}%"}), use_container_width=True, hide_index=True)
 if st.button("Clear All Open Trades"):
 st.session_state.trades = []
 save_trades([])
