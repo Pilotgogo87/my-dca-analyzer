@@ -548,7 +548,7 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                 sfig.update_layout(height=540, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
                 st.plotly_chart(sfig, use_container_width=True)
 
-      with tab_opt:
+with tab_opt:
         st.subheader("⚡ High-Momentum 0DTE & Weekly Options Reversal Finder")
         oc1, oc2, oc3 = st.columns(3)
         hot_opts = ["QQQ", "NVDA", "SPY", "TSLA", "AMD", "MSTR", "COIN", "PLTR", "META", "AMZN", "AAPL", "IWM", "SMCI", "NFLX"]
