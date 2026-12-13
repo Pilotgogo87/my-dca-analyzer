@@ -35,7 +35,8 @@ def fetch_intel(sym):
     ins = tk.insider_transactions.head(8) if tk.insider_transactions is not None else pd.DataFrame()
     raw_titles = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:8]]
     try:
-        url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
+             url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
+
         xml_data = urllib.request.urlopen(url, timeout=5).read()
 
         root = ET.fromstring(xml_data)
@@ -85,19 +86,19 @@ if not h.empty:
 
     dh = h["Close"].diff()
     rs_s = 100 - (100 / (1 + dh.clip(lower=0).ewm(alpha=1/14, adjust=False).mean() / (-dh.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()))
-
     fig = go.Figure([
         go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price"),
         go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.5)),
         go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.5)),
         go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#EF4444", width=1.5))
-          fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
-        st.plotly_chart(fig, use_container_width=True)
-
+    ])
+    for dt in rs_s[rs_s < 35].index:
         fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.15, line_width=0)
     for dt in rs_s[rs_s > 70].index:
         fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.15, line_width=0)
     fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
+    st.plotly_chart(fig, use_container_width=True)
+
     st.subheader(f"🔮 What-If Scenario Simulator: {picked}")
 w1, w2, w3 = st.columns(3)
 shares_held = w1.number_input("Your Shares", min_value=0, value=1000, step=100)
