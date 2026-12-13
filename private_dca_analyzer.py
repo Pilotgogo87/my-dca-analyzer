@@ -429,7 +429,7 @@ else:
     if not rows:
         st.warning("No stock data loaded. Click Reset Watchlist in the sidebar.")
     else:
-                full_board = pd.DataFrame(rows)
+        full_board = pd.DataFrame(rows)
         flt = st.radio("Filter Stocks", ["All Stocks", "BUY Signals", "SELL / TRIM Signals", "Volume Spikes (>1.5x)", "Beating SPY"], horizontal=True)
         if flt == "BUY Signals":
             board = full_board[full_board["Signal"].isin(["BUY", "STRONG BUY"])].reset_index(drop=True)
