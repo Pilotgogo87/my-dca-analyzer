@@ -627,7 +627,7 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                     scols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "openInterest", "Vol/OI"] if c in cheap.columns]
                     st.write(f"**🔥 Hottest Cheap {r_side.upper()} Sorted by Unusual Vol/OI (Expiry: {n_exp}):**")
                     st.dataframe(cheap[scols], use_container_width=True, hide_index=True)
-        except Exception:
+except Exception:
             st.caption("Live option chain unavailable right now (market closed or weekend).")
 
 
