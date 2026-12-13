@@ -251,60 +251,66 @@ else:
             recent = h.tail(30)
             res_lvl = float(recent["High"].max())
             sup_lvl = float(recent["Low"].min())
-fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
-fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
-for dt in rs_s[rs_s < 35].index:
-fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
-for dt in rs_s[rs_s > 70].index:
-fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
-vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
-fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
-fig.update_layout(
-height=560,
-xaxis_rangeslider_visible=False,
-margin=dict(l=0, r=0, t=20, b=0),
-legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0)
-)
-fig.update_yaxes(title_text="Price ($)", row=1, col=1)
-fig.update_yaxes(title_text="Volume", row=2, col=1)
-st.plotly_chart(fig, use_container_width=True)
-st.subheader(f"🎯 Position Sizer & What-If Simulator: {picked}")
-p1, p2, p3, p4 = st.columns(4)
-acct_size = p1.number_input("Trading Account ($)", min_value=100, value=10000, step=500)
-risk_pct = p2.number_input("Max Risk per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
-risk_dollars = acct_size * (risk_pct / 100)
-risk_per_share = max(0.01, row["Price"] - stop_px)
-rec_shares = int(risk_dollars // risk_per_share)
-pos_cost = rec_shares * row["Price"]
-p3.metric("Recommended Position", f"{rec_shares:,} Shares", f"Cost: ${pos_cost:,.2f}")
-p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop: ${stop_px:.2f}")
-w1, w2, w3 = st.columns(3)
-shares_held = w1.number_input("What-If Shares", min_value=0, value=max(1, rec_shares), step=10)
-what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Catalyst or -40% Drop", -80, 300, 50, 5)
-sim_price = row["Price"] * (1 + what_if_pct / 100)
-sim_pnl = (sim_price - row["Price"]) * shares_held
-w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${sim_pnl:+,.2f}")
-c1, c2, c3 = st.columns(3)
-with c1:
-st.subheader("🟢 Bullish Catalysts")
-for x in catalysts[:5]:
-st.write(x)
-if not catalysts:
-st.caption("No recent catalyst headlines.")
-with c2:
-st.subheader("🔴 Risks & Red Flags")
-for x in risks[:5]:
-st.write(x)
-if not risks:
-st.caption("No dilution/risk flags detected.")
-with c3:
-st.subheader("Insider Transactions")
-if not ins_df.empty:
-st.dataframe(ins_df, use_container_width=True, hide_index=True)
-else:
-st.caption("No recent insider filings.")
+            fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
+            fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
+
+        for dt in rs_s[rs_s < 35].index:
+            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
+        for dt in rs_s[rs_s > 70].index:
+            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
+
+        vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
+        fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
+        fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
+
+        fig.update_layout(
+            height=560,
+            xaxis_rangeslider_visible=False,
+            margin=dict(l=0, r=0, t=20, b=0),
+            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0)
+        )
+        fig.update_yaxes(title_text="Price ($)", row=1, col=1)
+        fig.update_yaxes(title_text="Volume", row=2, col=1)
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader(f"🎯 Position Sizer & What-If Simulator: {picked}")
+    p1, p2, p3, p4 = st.columns(4)
+    acct_size = p1.number_input("Trading Account ($)", min_value=100, value=10000, step=500)
+    risk_pct = p2.number_input("Max Risk per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
+    risk_dollars = acct_size * (risk_pct / 100)
+    risk_per_share = max(0.01, row["Price"] - stop_px)
+    rec_shares = int(risk_dollars // risk_per_share)
+    pos_cost = rec_shares * row["Price"]
+    p3.metric("Recommended Position", f"{rec_shares:,} Shares", f"Cost: ${pos_cost:,.2f}")
+    p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop: ${stop_px:.2f}")
+
+    w1, w2, w3 = st.columns(3)
+    shares_held = w1.number_input("What-If Shares", min_value=0, value=max(1, rec_shares), step=10)
+    what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Catalyst or -40% Drop", -80, 300, 50, 5)
+    sim_price = row["Price"] * (1 + what_if_pct / 100)
+    sim_pnl = (sim_price - row["Price"]) * shares_held
+    w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${sim_pnl:+,.2f}")
+
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.subheader("🟢 Bullish Catalysts")
+        for x in catalysts[:5]:
+            st.write(x)
+        if not catalysts:
+            st.caption("No recent catalyst headlines.")
+    with c2:
+        st.subheader("🔴 Risks & Red Flags")
+        for x in risks[:5]:
+            st.write(x)
+        if not risks:
+            st.caption("No dilution/risk flags detected.")
+    with c3:
+        st.subheader("Insider Transactions")
+        if not ins_df.empty:
+            st.dataframe(ins_df, use_container_width=True, hide_index=True)
+        else:
+            st.caption("No recent insider filings.")
+
 if live_refresh:
-time.sleep(300)
-st.rerun()
+    time.sleep(300)
     st.rerun()
