@@ -382,7 +382,7 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
             st.rerun()
 
         movers = {"AUID", "AMBR", "SPWR", "BURU", "SLNH", "ONDS", "EOSE", "SOUN", "MULN", "FFIE", "PLUG", "FCEL", "LCID", "RIVN", "MARA", "RIOT", "BITF", "CLSK"}
-             for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
+        for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
             try:
                 host = "query1.finance." + "yahoo.com"
                 path = "/v1/finance/screener/predefined/saved?formatted=false&scrIds=" + scr + "&count=50"
