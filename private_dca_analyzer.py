@@ -364,7 +364,174 @@ if nav_page == "💼 My Real Portfolio (IBKR)":
         hide_index=True,
         height=650
     )
+elif nav_page == "🚀 Momentum & 0DTE Scalper":
+    st.title("🚀 Live Momentum Squeeze & 0DTE Options Scalper")
+    st.caption("Scans Pre-Market, Regular Session, and After-Hours for +20% to +50% penny runners and QQQ/NVDA intraday reversals.")
 
+    sc1, sc2, sc3, sc4 = st.columns(4)
+    min_px = sc1.number_input("Min Stock Price ($)", 0.05, 5.0, 0.20, 0.05)
+    max_px = sc2.number_input("Max Stock Price ($)", 1.0, 50.0, 15.0, 1.0)
+    scalp_shares = sc3.number_input("Scalp Share Size", min_value=10, value=100, step=50)
+    custom_scan = sc4.text_input("Extra Tickers", placeholder="e.g. AUID, AMBR, SPWR").upper().strip()
+
+    tab_penny, tab_opt = st.tabs(["🔥 Cheap Stock Squeeze Scanner ($0.20–$15)", "⚡ QQQ & NVDA Intraday Options Reversal"])
+
+    with tab_penny:
+        if st.button("🔄 Refresh Live Runners Now"):
+            st.cache_data.clear()
+            st.rerun()
+
+        movers = {"AUID", "AMBR", "SPWR", "BURU", "SLNH", "ONDS", "EOSE", "SOUN", "MULN", "FFIE", "PLUG", "FCEL", "LCID", "RIVN", "MARA", "RIOT", "BITF", "CLSK"}
+        for scr in ["day_gainers", "most_actives", "small_cap_gainers"]:
+            try:
+                u = "https://yahoo.com" + scr + "&count=40"
+                req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                js = pd.io.json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
+                for q in js.get("finance", {}).get("result", [{}])[0].get("quotes", []):
+                    s_code = q.get("symbol", "")
+                    if s_code and s_code.isalpha() and len(s_code) <= 5:
+                        movers.add(s_code)
+            except Exception:
+                pass
+        if custom_scan:
+            movers.update([x.strip() for x in custom_scan.split(",") if x.strip()])
+
+        m_list = sorted(list(movers))
+        raw_m = yf.download(m_list, period="5d", interval="5m", prepost=include_prepost, group_by="ticker", auto_adjust=True, progress=False)
+        day_m = yf.download(m_list, period="10d", interval="1d", group_by="ticker", auto_adjust=True, progress=False)
+
+        m_rows = []
+        for s in m_list:
+            try:
+                sub = raw_m[s].dropna() if isinstance(raw_m.columns, pd.MultiIndex) else raw_m.dropna()
+                d_sub = day_m[s].dropna() if isinstance(day_m.columns, pd.MultiIndex) else day_m.dropna()
+                if len(sub) < 20 or len(d_sub) < 2:
+                    continue
+                live_px = float(sub["Close"].iloc[-1])
+                if not (min_px <= live_px <= max_px):
+                    continue
+                prev_c = float(d_sub["Close"].iloc[-2]) if sub.index[-1].date() == d_sub.index[-1].date() else float(d_sub["Close"].iloc[-1])
+                chg_p = ((live_px / prev_c) - 1) * 100
+                t_bars = sub[sub.index.date == sub.index[-1].date()]
+                if t_bars.empty:
+                    continue
+                tp = (t_bars["High"] + t_bars["Low"] + t_bars["Close"]) / 3
+                vwap = float((tp * t_bars["Volume"]).sum() / max(1, t_bars["Volume"].sum()))
+                abv = live_px >= vwap
+                avg_v = float(d_sub["Volume"].iloc[:-1].mean()) if len(d_sub) > 1 else float(d_sub["Volume"].mean())
+                r_vol = float(t_bars["Volume"].sum()) / max(1.0, avg_v)
+                rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
+                ema9 = float(sub["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
+
+                if chg_p >= 12 and abv and r_vol >= 1.5 and rsi_5 < 72 and live_px >= ema9:
+                    act = "🚀 CATCH EARLY SQUEEZE"
+                elif chg_p >= 25 and (rsi_5 >= 74 or live_px < ema9):
+                    act = "💰 TAKE +20-50% PROFIT"
+                elif abv and r_vol >= 2.0 and rsi_5 < 68:
+                    act = "👀 BUILDING MOMENTUM"
+                elif not abv:
+                    act = "🛑 BELOW VWAP (AVOID)"
+                else:
+                    act = "⚪ WATCH"
+
+                m_rows.append({"Symbol": s, "Live Price": live_px, "Move %": chg_p, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Status": "Above VWAP" if abv else "Below VWAP", "Scalp Signal": act})
+            except Exception:
+                continue
+
+        if not m_rows:
+            st.warning("No stocks matched your price range right now. Try adjusting Min/Max price above.")
+        else:
+            run_df = pd.DataFrame(m_rows).sort_values(by=["Move %", "Rel Vol"], ascending=False).reset_index(drop=True)
+            s_pal = {"🚀 CATCH EARLY SQUEEZE": "background-color:#22C55E;color:white;font-weight:bold", "💰 TAKE +20-50% PROFIT": "background-color:#F59E0B;color:black;font-weight:bold", "👀 BUILDING MOMENTUM": "background-color:#3B82F6;color:white;font-weight:bold", "🛑 BELOW VWAP (AVOID)": "background-color:#EF4444;color:white", "⚪ WATCH": "background-color:#374151;color:white"}
+            s_grid = st.dataframe(run_df.style.map(lambda v: s_pal.get(v, ""), subset=["Scalp Signal"]).format({"Live Price": "${:.4f}", "Move %": "{:+.2f}%", "Rel Vol": "{:.1f}x", "5m RSI": "{:.1f}", "VWAP": "${:.4f}"}), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=380)
+            s_idx = s_grid.selection.rows[0] if s_grid.selection.rows else 0
+            sel_r = run_df.iloc[s_idx]
+            s_sym, e_px = sel_r["Symbol"], sel_r["Live Price"]
+
+            st.divider()
+            st.subheader(f"⚡ Quick Scalp Profit Plan: {s_sym} ({scalp_shares} Shares @ ${e_px:.4f})")
+            c1, c2, c3, c4, c5 = st.columns(5)
+            stp_p = min(sel_r["VWAP"] * 0.98, e_px * 0.92)
+            c1.metric("Position Cost", f"${e_px * scalp_shares:,.2f}", f"{scalp_shares} Shares")
+            c2.metric("Hard Stop-Loss", f"${stp_p:.4f}", f"Max Loss: -${(e_px - stp_p) * scalp_shares:,.2f}")
+            c3.metric("Target +20% (Quick)", f"${e_px * 1.20:.4f}", f"Profit: +${e_px * 0.20 * scalp_shares:,.2f}")
+            c4.metric("Target +30% (Core)", f"${e_px * 1.30:.4f}", f"Profit: +${e_px * 0.30 * scalp_shares:,.2f}")
+            c5.metric("Target +50% (Runner)", f"${e_px * 1.50:.4f}", f"Profit: +${e_px * 0.50 * scalp_shares:,.2f}")
+
+            stf = st.radio("Scalp Chart Timeframe", ["1m", "2m", "5m", "15m", "30m", "1H", "2H"], index=2, horizontal=True)
+            if stf == "1m":
+                sh = yf.Ticker(s_sym).history(period="2d", interval="1m", prepost=include_prepost)
+            elif stf == "2m":
+                sh = yf.Ticker(s_sym).history(period="5d", interval="2m", prepost=include_prepost)
+            elif stf == "5m":
+                sh = yf.Ticker(s_sym).history(period="5d", interval="5m", prepost=include_prepost)
+            elif stf == "15m":
+                sh = yf.Ticker(s_sym).history(period="1mo", interval="15m", prepost=include_prepost)
+            elif stf == "30m":
+                sh = yf.Ticker(s_sym).history(period="1mo", interval="30m", prepost=include_prepost)
+            elif stf == "1H":
+                sh = yf.Ticker(s_sym).history(period="1mo", interval="1h", prepost=include_prepost)
+            else:
+                sh_r = yf.Ticker(s_sym).history(period="2mo", interval="1h", prepost=include_prepost)
+                sh = sh_r.resample("2h").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna() if not sh_r.empty else sh_r
+
+            if not sh.empty:
+                sfig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.75, 0.25])
+                sfig.add_trace(go.Candlestick(x=sh.index, open=sh["Open"], high=sh["High"], low=sh["Low"], close=sh["Close"], name=s_sym, increasing_line_color="#22C55E", decreasing_line_color="#EF4444"), row=1, col=1)
+                tp_s = (sh["High"] + sh["Low"] + sh["Close"]) / 3
+                vw_s = (tp_s * sh["Volume"]).groupby(sh.index.date).cumsum() / sh["Volume"].groupby(sh.index.date).cumsum()
+                sfig.add_trace(go.Scatter(x=sh.index, y=vw_s, name="Intraday VWAP", line=dict(color="#38BDF8", width=2)), row=1, col=1)
+                sfig.add_trace(go.Scatter(x=sh.index, y=sh["Close"].ewm(span=9, adjust=False).mean(), name="9 EMA", line=dict(color="#F59E0B", width=1.5)), row=1, col=1)
+                sfig.add_trace(go.Scatter(x=sh.index, y=sh["Close"].ewm(span=20, adjust=False).mean(), name="20 EMA", line=dict(color="#A855F7", width=1.5)), row=1, col=1)
+                sfig.add_hline(y=e_px * 1.20, line_dash="dot", line_color="#22C55E", annotation_text=f"+20% ${e_px*1.20:.3f}", row=1, col=1)
+                sfig.add_hline(y=stp_p, line_dash="dash", line_color="#EF4444", annotation_text=f"Stop ${stp_p:.3f}", row=1, col=1)
+                vc = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(sh["Close"], sh["Open"])]
+                sfig.add_trace(go.Bar(x=sh.index, y=sh["Volume"], name="Volume", marker_color=vc, opacity=0.8), row=2, col=1)
+                sfig.update_layout(height=540, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
+                st.plotly_chart(sfig, use_container_width=True)
+
+    with tab_opt:
+        st.subheader("⚡ QQQ & NVDA Intraday Reversal & Cheap Options Finder")
+        oc1, oc2, oc3 = st.columns(3)
+        o_sym = oc1.selectbox("Select Ticker", ["QQQ", "NVDA", "SPY", "TSLA"])
+        o_tf = oc2.selectbox("Reversal Timeframe", ["1m", "2m", "5m", "15m", "30m", "1H"], index=2)
+        max_op = oc3.number_input("Max Option Price ($)", min_value=0.10, max_value=10.0, value=2.50, step=0.25)
+
+        oh = yf.Ticker(o_sym).history(period="5d", interval=o_tf, prepost=include_prepost)
+        if not oh.empty:
+            cur_u = float(oh["Close"].iloc[-1])
+            otp = (oh["High"] + oh["Low"] + oh["Close"]) / 3
+            ovwap = float(((otp * oh["Volume"]).groupby(oh.index.date).cumsum() / oh["Volume"].groupby(oh.index.date).cumsum()).iloc[-1])
+orsi = float(calc_rsi(oh["Close"]).iloc[-1])
+d_vw = ((cur_u / ovwap) - 1) * 100
+om1, om2, om3 = st.columns(3)
+om1.metric(f"{o_sym} Live Price", f"${cur_u:.2f}", f"{d_vw:+.2f}% vs VWAP")
+om2.metric("Intraday VWAP", f"${ovwap:.2f}")
+om3.metric(f"{o_tf} RSI", f"{orsi:.1f}")
+if orsi <= 32 and cur_u < ovwap:
+st.success(f"🟢 CALL REVERSAL SETUP: {o_sym} is oversold ({o_tf} RSI {orsi:.1f}) and {d_vw:.2f}% below VWAP — watch for a bounce toward ${ovwap:.2f}!")
+r_side = "calls"
+elif orsi >= 68 and cur_u > ovwap:
+st.error(f"🔴 PUT REVERSAL SETUP: {o_sym} is overbought ({o_tf} RSI {orsi:.1f}) and {d_vw:+.2f}% above VWAP — watch for a pullback toward ${ovwap:.2f}!")
+r_side = "puts"
+else:
+st.info(f"⚪ NO EXTREME REVERSAL YET: {o_sym} RSI is {orsi:.1f} ({d_vw:+.2f}% vs VWAP). Wait for RSI < 32 (Calls) or > 68 (Puts).")
+r_side = "calls" if cur_u <= ovwap else "puts"
+try:
+tko = yf.Ticker(o_sym)
+exps = tko.options or []
+if exps:
+n_exp = exps[0]
+ch = tko.option_chain(n_exp)
+cdf = ch.calls if r_side == "calls" else ch.puts
+cheap = cdf[(cdf["lastPrice"] > 0.05) & (cdf["lastPrice"] <= max_op)].copy()
+cheap = cheap[cheap["strike"] >= cur_u * 0.99].head(6) if r_side == "calls" else cheap[cheap["strike"] <= cur_u * 1.01].tail(6)
+if not cheap.empty:
+scols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "impliedVolatility"] if c in cheap.columns]
+st.write(f"Nearest Cheap {r_side.upper()} (Expiry: {n_exp}):")
+st.dataframe(cheap[scols], use_container_width=True, hide_index=True)
+except Exception:
+st.caption("Live option chain unavailable right now.")
 else:
     add_s = st.sidebar.text_input("Add Ticker", placeholder="e.g. BURU").upper().strip()
     if st.sidebar.button("Add", use_container_width=True) and add_s:
