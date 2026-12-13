@@ -32,7 +32,6 @@ def fetch_board(symbols):
     cur, tgt = info.get("currentPrice"), info.get("targetMeanPrice")
     upside = f"{((tgt / cur) - 1) * 100:+.1f}%" if cur and tgt else "N/A"
     return ins, news, upside, tgt
-
 if "syms" not in st.session_state: st.session_state.syms = [x for x in saved.split(",") if x] or STARTERS.copy()
 base = st.sidebar.number_input("Monthly Base ($)", 50, 10000, 500, 50)
 add_s = st.sidebar.text_input("Add Symbol").upper().strip()
