@@ -548,7 +548,7 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                 sfig.update_layout(height=540, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
                 st.plotly_chart(sfig, use_container_width=True)
 
-with tab_opt:
+    with tab_opt:
         st.subheader("⚡ High-Momentum 0DTE & Weekly Options Reversal Finder")
         oc1, oc2, oc3 = st.columns(3)
         hot_opts = ["QQQ", "NVDA", "SPY", "TSLA", "AMD", "MSTR", "COIN", "PLTR", "META", "AMZN", "AAPL", "IWM", "SMCI", "NFLX"]
@@ -586,6 +586,28 @@ with tab_opt:
                     n_exp = st.selectbox("Option Expiration", exps[:5])
                     ch = tko.option_chain(n_exp)
                     calls_df, puts_df = ch.calls.copy(), ch.puts.copy()
+
+                    call_wall = float(calls_df.loc[calls_df["openInterest"].idxmax(), "strike"]) if not calls_df.empty and calls_df["openInterest"].fillna(0).max() > 0 else 0.0
+                    put_wall = float(puts_df.loc[puts_df["openInterest"].idxmax(), "strike"]) if not puts_df.empty and puts_df["openInterest"].fillna(0).max() > 0 else 0.0
+                    w1, w2 = st.columns(2)
+                    w1.metric("🧱 Call Resistance Wall (Max OI)", f"${call_wall:.2f}" if call_wall else "N/A")
+                    w2.metric("🛡️ Put Support Wall (Max OI)", f"${put_wall:.2f}" if put_wall else "N/A")
+
+                    cdf = calls_df if r_side == "calls" else puts_df
+                    cdf["Vol/OI"] = (cdf["volume"].fillna(0) / cdf["openInterest"].replace(0, float("nan"))).fillna(0).round(2)
+                    cheap = cdf[(cdf["lastPrice"] > 0.05) & (cdf["lastPrice"] <= max_op)].copy()
+                    if r_side == "calls":
+                        cheap = cheap[cheap["strike"] >= cur_u * 0.98].sort_values(by=["Vol/OI", "volume"], ascending=False).head(8)
+                    else:
+                        cheap = cheap[cheap["strike"] <= cur_u * 1.02].sort_values(by=["Vol/OI", "volume"], ascending=False).head(8)
+
+                    if not cheap.empty:
+                        scols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "openInterest", "Vol/OI"] if c in cheap.columns]
+                        st.write(f"**🔥 Hottest Cheap {r_side.upper()} Sorted by Unusual Vol/OI (Expiry: {n_exp}):**")
+                        st.dataframe(cheap[scols], use_container_width=True, hide_index=True)
+            except Exception:
+                st.caption("Live option chain unavailable right now (market closed or weekend).")
+
 
                     call_wall = float(calls_df.loc[calls_df["openInterest"].idxmax(), "strike"]) if not calls_df.empty and calls_df["openInterest"].fillna(0).max() > 0 else 0.0
                     put_wall = float(puts_df.loc[puts_df["openInterest"].idxmax(), "strike"]) if not puts_df.empty and puts_df["openInterest"].fillna(0).max() > 0 else 0.0
