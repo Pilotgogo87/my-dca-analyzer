@@ -257,150 +257,146 @@ else:
     if tf.startswith("15m"):
         h = yf.Ticker(picked).history(period="5d", interval="15m", prepost=include_prepost)
     elif tf.startswith("1H"):
-h = yf.Ticker(picked).history(period="1mo", interval="1h", prepost=include_prepost)
-else:
-h = yf.Ticker(picked).history(period="1y", interval="1d")
-if not h.empty:
-tr = pd.concat([h["High"] - h["Low"], (h["High"] - h["Close"].shift()).abs(), (h["Low"] - h["Close"].shift()).abs()], axis=1).max(axis=1)
-atr = float(tr.rolling(14).mean().iloc[-1])
-stop_px = max(0.01, row["Price"] - 1.5 * atr)
-target_px = row["Price"] + 3.0 * atr
-m1, m2, m3, m4, m5 = st.columns(5)
-m1.metric("Selected / Setup", f"{picked} ({row['Setup']})", f"${row['Price']:.2f} ({row['Chg%']:+.2f}%)")
-m2.metric("Stop-Loss (-1.5 ATR)", f"${stop_px:.2f}", f"ATR: ${atr:.2f}")
-m3.metric("Target (+3.0 ATR)", f"${target_px:.2f}", "1:2 Risk/Reward")
-m4.metric("Short Float / Earnings", short_str, f"Next Earn: {earn_dt}")
-m5.metric("1Y Analyst Target", upside, f"Target: ${tgt}" if tgt else "No target")
-t1, t2, t3, t4 = st.columns(4)
-show_vwap = t1.checkbox("Show VWAP", value=True)
-show_bb = t2.checkbox("Show Bollinger Bands", value=True)
-show_sr = t3.checkbox("Show Support & Resistance", value=True)
-show_sma = t4.checkbox("Show SMA 20 / 50 / 200", value=True)
-rs_s = calc_rsi(h["Close"])
-fig = make_subplots(
-rows=3, cols=1, shared_xaxes=True,
-vertical_spacing=0.03, row_heights=[0.62, 0.18, 0.20]
-)
-fig.add_trace(
-go.Candlestick(
-x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"],
-name="Price", increasing_line_color="#22C55E", decreasing_line_color="#EF4444"
-),
-row=1, col=1
-)
-if show_vwap:
-tp = (h["High"] + h["Low"] + h["Close"]) / 3
-vwap = (tp * h["Volume"]).groupby(h.index.date).cumsum() / h["Volume"].groupby(h.index.date).cumsum() if not tf.startswith("1D") else (tp * h["Volume"]).rolling(20).sum() / h["Volume"].rolling(20).sum()
-fig.add_trace(go.Scatter(x=h.index, y=vwap, name="VWAP", line=dict(color="#38BDF8", width=2)), row=1, col=1)
-if show_bb:
-bb_mid, bb_std = h["Close"].rolling(20).mean(), h["Close"].rolling(20).std()
-fig.add_trace(go.Scatter(x=h.index, y=bb_mid + 2 * bb_std, name="BB Upper", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=bb_mid - 2 * bb_std, name="BB Lower", fill="tonexty", fillcolor="rgba(56,189,248,0.07)", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
-if show_sma:
-fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.4)), row=1, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.4)), row=1, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#A855F7", width=1.6)), row=1, col=1)
-if show_sr:
-recent = h.tail(30)
-res_lvl, sup_lvl = float(recent["High"].max()), float(recent["Low"].min())
-fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
-fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
-step = pd.Timedelta(minutes=15) if tf.startswith("15m") else (pd.Timedelta(hours=1) if tf.startswith("1H") else pd.Timedelta(days=1))
-for dt in rs_s[rs_s < 35].index:
-fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
-for dt in rs_s[rs_s > 70].index:
-fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
-vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
-fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
-macd_line = h["Close"].ewm(span=12, adjust=False).mean() - h["Close"].ewm(span=26, adjust=False).mean()
-sig_line = macd_line.ewm(span=9, adjust=False).mean()
-macd_hist = macd_line - sig_line
-hist_colors = ["#22C55E" if v >= 0 else "#EF4444" for v in macd_hist]
-fig.add_trace(go.Bar(x=h.index, y=macd_hist, name="MACD Hist", marker_color=hist_colors, opacity=0.7), row=3, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=macd_line, name="MACD", line=dict(color="#38BDF8", width=1.4)), row=3, col=1)
-fig.add_trace(go.Scatter(x=h.index, y=sig_line, name="Signal", line=dict(color="#F59E0B", width=1.4)), row=3, col=1)
-fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
-fig.update_layout(height=680, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0), legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0))
-fig.update_yaxes(title_text="Price ($)", row=1, col=1)
-fig.update_yaxes(title_text="Volume", row=2, col=1)
-fig.update_yaxes(title_text="MACD", row=3, col=1)
-st.plotly_chart(fig, use_container_width=True)
-st.subheader(f"🎯 Position Sizer & What-If Simulator: {picked}")
-p1, p2, p3, p4 = st.columns(4)
-acct_size = p1.number_input("Trading Account ($)", min_value=100, value=10000, step=500)
-risk_pct = p2.number_input("Max Risk per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
-risk_per_share = max(0.01, row["Price"] - stop_px)
-rec_shares = int((acct_size * (risk_pct / 100)) // risk_per_share)
-p3.metric("Recommended Position", f"{rec_shares:,} Shares", f"Cost: ${rec_shares * row['Price']:,.2f}")
-p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop: ${stop_px:.2f}")
-w1, w2, w3 = st.columns(3)
-shares_held = w1.number_input("What-If Shares", min_value=0, value=max(1, rec_shares), step=10)
-what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Catalyst or -40% Drop", -80, 300, 50, 5)
-sim_price = row["Price"] * (1 + what_if_pct / 100)
-w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${(sim_price - row['Price']) * shares_held:+,.2f}")
-st.divider()
-st.subheader("💼 Live Open Trades & Unrealized P&L Tracker")
-t_col1, t_col2, t_col3, t_col4, t_col5 = st.columns([1.2, 1, 1, 1, 1])
-t_sym = t_col1.selectbox("Ticker", st.session_state.syms, index=st.session_state.syms.index(picked) if picked in st.session_state.syms else 0)
-t_sh = t_col2.number_input("Shares", min_value=1, value=max(1, rec_shares), step=10, key="tr_sh")
-t_ent = t_col3.number_input("Entry ($)", min_value=0.01, value=float(price_map.get(t_sym, row["Price"])), step=0.05, format="%.2f", key="tr_ent")
-t_stp = t_col4.number_input("Stop ($)", min_value=0.01, value=float(max(0.01, price_map.get(t_sym, row["Price"]) * 0.92)), step=0.05, format="%.2f", key="tr_stp")
-if t_col5.button("Log Trade", use_container_width=True):
-st.session_state.trades.append({"Symbol": t_sym, "Shares": t_sh, "Entry": t_ent, "Stop": t_stp})
-st.rerun()
-if st.session_state.trades:
-t_rows = []
-tot_pnl = 0.0
-for tr_item in st.session_state.trades:
-s_name = tr_item["Symbol"]
-cur_p = price_map.get(s_name, tr_item["Entry"])
-pnl_d = (cur_p - tr_item["Entry"]) * tr_item["Shares"]
-pnl_p = ((cur_p / tr_item["Entry"]) - 1) * 100
-to_stop = ((cur_p / tr_item["Stop"]) - 1) * 100
-tot_pnl += pnl_d
-t_rows.append({
-"Symbol": s_name,
-"Shares": tr_item["Shares"],
-"Entry": tr_item["Entry"],
-"Live Price": cur_p,
-"Stop-Loss": tr_item["Stop"],
-"To Stop": to_stop,
-"P&L ($)": pnl_d,
-"P&L (%)": pnl_p
-})
-t_df = pd.DataFrame(t_rows)
-st.metric("Total Open Unrealized P&L", f"${tot_pnl:+,.2f}")
-st.dataframe(
-t_df.style.format({"Entry": "${:.2f}", "Live Price": "${:.2f}", "Stop-Loss": "${:.2f}", "To Stop": "{:+.1f}%", "P&L ($)": "${:+,.2f}", "P&L (%)": "{:+.2f}%"}),
-use_container_width=True,
-hide_index=True
-)
-if st.button("Clear All Logged Trades"):
-st.session_state.trades = []
-st.rerun()
-else:
-st.caption("No active trades logged yet. Use the inputs above to track live open P&L.")
-st.divider()
-c1, c2, c3 = st.columns(3)
-with c1:
-st.subheader("🟢 Bullish Catalysts")
-for x in catalysts[:5]:
-st.markdown(x)
-if not catalysts:
-st.caption("No recent catalyst headlines.")
-with c2:
-st.subheader("🔴 Risks & Red Flags")
-for x in risks[:5]:
-st.markdown(x)
-if not risks:
-st.caption("No dilution/risk flags detected.")
-with c3:
-st.subheader("Insider Transactions")
-if not ins_df.empty:
-st.dataframe(ins_df, use_container_width=True, hide_index=True)
-else:
-st.caption("No recent insider filings.")
+        h = yf.Ticker(picked).history(period="1mo", interval="1h", prepost=include_prepost)
+    else:
+        h = yf.Ticker(picked).history(period="1y", interval="1d")
+
+    if not h.empty:
+        tr = pd.concat([h["High"] - h["Low"], (h["High"] - h["Close"].shift()).abs(), (h["Low"] - h["Close"].shift()).abs()], axis=1).max(axis=1)
+        atr = float(tr.rolling(14).mean().iloc[-1])
+        stop_px = max(0.01, row["Price"] - 1.5 * atr)
+        target_px = row["Price"] + 3.0 * atr
+
+        m1, m2, m3, m4, m5 = st.columns(5)
+        m1.metric("Selected / Setup", f"{picked} ({row['Setup']})", f"${row['Price']:.2f} ({row['Chg%']:+.2f}%)")
+        m2.metric("Stop-Loss (-1.5 ATR)", f"${stop_px:.2f}", f"ATR: ${atr:.2f}")
+        m3.metric("Target (+3.0 ATR)", f"${target_px:.2f}", "1:2 Risk/Reward")
+        m4.metric("Short Float / Earnings", short_str, f"Next Earn: {earn_dt}")
+        m5.metric("1Y Analyst Target", upside, f"Target: ${tgt}" if tgt else "No target")
+
+        t1, t2, t3, t4 = st.columns(4)
+        show_vwap = t1.checkbox("Show VWAP", value=True)
+        show_bb = t2.checkbox("Show Bollinger Bands", value=True)
+        show_sr = t3.checkbox("Show Support & Resistance", value=True)
+        show_sma = t4.checkbox("Show SMA 20 / 50 / 200", value=True)
+
+        rs_s = calc_rsi(h["Close"])
+        fig = make_subplots(rows=3, cols=1, shared_xaxes=True, vertical_spacing=0.03, row_heights=[0.60, 0.20, 0.20])
+        fig.add_trace(go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price", increasing_line_color="#22C55E", decreasing_line_color="#EF4444"), row=1, col=1)
+
+        if show_vwap:
+            tp = (h["High"] + h["Low"] + h["Close"]) / 3
+            vwap = (tp * h["Volume"]).groupby(h.index.date).cumsum() / h["Volume"].groupby(h.index.date).cumsum() if not tf.startswith("1D") else (tp * h["Volume"]).rolling(20).sum() / h["Volume"].rolling(20).sum()
+            fig.add_trace(go.Scatter(x=h.index, y=vwap, name="VWAP", line=dict(color="#38BDF8", width=2)), row=1, col=1)
+
+        if show_bb:
+            bb_mid, bb_std = h["Close"].rolling(20).mean(), h["Close"].rolling(20).std()
+            fig.add_trace(go.Scatter(x=h.index, y=bb_mid + 2 * bb_std, name="BB Upper", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
+            fig.add_trace(go.Scatter(x=h.index, y=bb_mid - 2 * bb_std, name="BB Lower", fill="tonexty", fillcolor="rgba(56,189,248,0.07)", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
+
+        if show_sma:
+            fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.4)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.4)), row=1, col=1)
+            fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#A855F7", width=1.6)), row=1, col=1)
+
+        if show_sr:
+            recent = h.tail(30)
+            res_lvl, sup_lvl = float(recent["High"].max()), float(recent["Low"].min())
+            fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
+            fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
+
+        step = pd.Timedelta(minutes=15) if tf.startswith("15m") else (pd.Timedelta(hours=1) if tf.startswith("1H") else pd.Timedelta(days=1))
+        for dt in rs_s[rs_s < 35].index:
+            fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
+        for dt in rs_s[rs_s > 70].index:
+            fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
+
+        vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
+        fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
+        fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
+
+        macd_line = h["Close"].ewm(span=12, adjust=False).mean() - h["Close"].ewm(span=26, adjust=False).mean()
+        sig_line = macd_line.ewm(span=9, adjust=False).mean()
+        macd_hist = macd_line - sig_line
+        hist_colors = ["#22C55E" if v >= 0 else "#EF4444" for v in macd_hist]
+        fig.add_trace(go.Bar(x=h.index, y=macd_hist, name="MACD Hist", marker_color=hist_colors, opacity=0.7), row=3, col=1)
+        fig.add_trace(go.Scatter(x=h.index, y=macd_line, name="MACD", line=dict(color="#38BDF8", width=1.4)), row=3, col=1)
+        fig.add_trace(go.Scatter(x=h.index, y=sig_line, name="Signal", line=dict(color="#F59E0B", width=1.4)), row=3, col=1)
+
+        fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
+        fig.update_layout(height=680, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0), legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0))
+        fig.update_yaxes(title_text="Price ($)", row=1, col=1)
+        fig.update_yaxes(title_text="Volume", row=2, col=1)
+        fig.update_yaxes(title_text="MACD", row=3, col=1)
+        st.plotly_chart(fig, use_container_width=True)
+
+    st.subheader(f"🎯 Position Sizer & What-If Simulator: {picked}")
+    p1, p2, p3, p4 = st.columns(4)
+    acct_size = p1.number_input("Trading Account ($)", min_value=100, value=10000, step=500)
+    risk_pct = p2.number_input("Max Risk per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
+    risk_per_share = max(0.01, row["Price"] - stop_px)
+    rec_shares = int((acct_size * (risk_pct / 100)) // risk_per_share)
+    p3.metric("Recommended Position", f"{rec_shares:,} Shares", f"Cost: ${rec_shares * row['Price']:,.2f}")
+    p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop: ${stop_px:.2f}")
+
+    w1, w2, w3 = st.columns(3)
+    shares_held = w1.number_input("What-If Shares", min_value=0, value=max(1, rec_shares), step=10)
+    what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Catalyst or -40% Drop", -80, 300, 50, 5)
+    sim_price = row["Price"] * (1 + what_if_pct / 100)
+    w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${(sim_price - row['Price']) * shares_held:+,.2f}")
+
+    st.divider()
+    st.subheader("💼 Live Open Trades & Unrealized P&L Tracker")
+    t_col1, t_col2, t_col3, t_col4, t_col5 = st.columns([1.2, 1, 1, 1, 1])
+    t_sym = t_col1.selectbox("Ticker", st.session_state.syms, index=st.session_state.syms.index(picked) if picked in st.session_state.syms else 0)
+    t_sh = t_col2.number_input("Shares", min_value=1, value=max(1, rec_shares), step=10, key="tr_sh")
+    t_ent = t_col3.number_input("Entry ($)", min_value=0.01, value=float(price_map.get(t_sym, row["Price"])), step=0.05, format="%.2f", key="tr_ent")
+    t_stp = t_col4.number_input("Stop ($)", min_value=0.01, value=float(max(0.01, price_map.get(t_sym, row["Price"]) * 0.92)), step=0.05, format="%.2f", key="tr_stp")
+    if t_col5.button("Log Trade", use_container_width=True):
+        st.session_state.trades.append({"Symbol": t_sym, "Shares": t_sh, "Entry": t_ent, "Stop": t_stp})
+        st.rerun()
+
+    if st.session_state.trades:
+        t_rows = []
+        tot_pnl = 0.0
+        for tr_item in st.session_state.trades:
+            s_name = tr_item["Symbol"]
+            cur_p = price_map.get(s_name, tr_item["Entry"])
+            pnl_d = (cur_p - tr_item["Entry"]) * tr_item["Shares"]
+            pnl_p = ((cur_p / tr_item["Entry"]) - 1) * 100
+            to_stop = ((cur_p / tr_item["Stop"]) - 1) * 100
+            tot_pnl += pnl_d
+            t_rows.append({"Symbol": s_name, "Shares": tr_item["Shares"], "Entry": tr_item["Entry"], "Live Price": cur_p, "Stop-Loss": tr_item["Stop"], "To Stop": to_stop, "P&L ($)": pnl_d, "P&L (%)": pnl_p})
+        t_df = pd.DataFrame(t_rows)
+        st.metric("Total Open Unrealized P&L", f"${tot_pnl:+,.2f}")
+        st.dataframe(t_df.style.format({"Entry": "${:.2f}", "Live Price": "${:.2f}", "Stop-Loss": "${:.2f}", "To Stop": "{:+.1f}%", "P&L ($)": "${:+,.2f}", "P&L (%)": "{:+.2f}%"}), use_container_width=True, hide_index=True)
+        if st.button("Clear All Logged Trades"):
+            st.session_state.trades = []
+            st.rerun()
+    else:
+        st.caption("No active trades logged yet. Use the inputs above to track live open P&L.")
+
+    st.divider()
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.subheader("🟢 Bullish Catalysts")
+        for x in catalysts[:5]:
+            st.markdown(x)
+        if not catalysts:
+            st.caption("No recent catalyst headlines.")
+    with c2:
+        st.subheader("🔴 Risks & Red Flags")
+        for x in risks[:5]:
+            st.markdown(x)
+        if not risks:
+            st.caption("No dilution/risk flags detected.")
+    with c3:
+        st.subheader("Insider Transactions")
+        if not ins_df.empty:
+            st.dataframe(ins_df, use_container_width=True, hide_index=True)
+        else:
+            st.caption("No recent insider filings.")
+
 if live_refresh:
-time.sleep(300)
-st.rerun()
+    time.sleep(300)
+    st.rerun()
