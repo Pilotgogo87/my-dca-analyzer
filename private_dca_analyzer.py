@@ -69,11 +69,11 @@ def fetch_intel(sym):
     except Exception:
         pass
 
-    try:
-              rss_url = "https://google.com" + sym + "+stock&hl=en-US&gl=US&ceid=US:en"
-
+       try:
+        rss_url = "https://google.com" + sym + "+stock&hl=en-US&gl=US&ceid=US:en"
         xml_data = urllib.request.urlopen(rss_url, timeout=5).read()
         root = ET.fromstring(xml_data)
+
         for item in root.findall(".//item")[:8]:
             t_txt = item.findtext("title") or ""
             l_txt = item.findtext("link") or ""
