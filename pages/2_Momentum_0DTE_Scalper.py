@@ -26,7 +26,7 @@ def fetch_market_movers(extra_syms=""):
     tickers = set()
     for scr in ["day_gainers", "most_actives", "small_cap_gainers"]:
         try:
-            url = f"https://yahoo.com{scr}&count=40"
+                       url = "https://yahoo.com" + scr + "&count=40"
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             data = json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
             quotes = data.get("finance", {}).get("result", [{}])[0].get("quotes", [])
@@ -190,51 +190,57 @@ with tab_penny:
             fig.add_hline(y=t20, line_dash="dot", line_color="#22C55E", annotation_text=f"+20% Target ${t20:.3f}", row=1, col=1)
             fig.add_hline(y=stop_px, line_dash="dash", line_color="#EF4444", annotation_text=f"Stop ${stop_px:.3f}", row=1, col=1)
 
-v_cols = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
-fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=v_cols, opacity=0.8), row=2, col=1)
-fig.update_layout(height=540, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
-st.plotly_chart(fig, use_container_width=True)
+            v_cols = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
+            fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=v_cols, opacity=0.8), row=2, col=1)
+            fig.update_layout(height=540, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
+            st.plotly_chart(fig, use_container_width=True)
+
 with tab_opt:
-st.subheader("⚡ QQQ & NVDA Intraday Reversal & Cheap Options Finder")
-o_col1, o_col2, o_col3 = st.columns(3)
-opt_sym = o_col1.selectbox("Select Ticker", ["QQQ", "NVDA", "SPY", "TSLA"])
-opt_tf = o_col2.selectbox("Reversal Timeframe", ["1m", "2m", "5m", "15m", "30m", "1H"], index=2)
-max_opt_px = o_col3.number_input("Max Option Price ($)", min_value=0.10, max_value=10.0, value=2.50, step=0.25)
-oh = yf.Ticker(opt_sym).history(period="5d", interval=opt_tf, prepost=prepost)
-if not oh.empty:
-cur_u = float(oh["Close"].iloc[-1])
-otp = (oh["High"] + oh["Low"] + oh["Close"]) / 3
-ovwap = float(((otp * oh["Volume"]).groupby(oh.index.date).cumsum() / oh["Volume"].groupby(oh.index.date).cumsum()).iloc[-1])
-orsi = float(calc_rsi(oh["Close"]).iloc[-1])
-dist_vwap = ((cur_u / ovwap) - 1) * 100
-m1, m2, m3 = st.columns(3)
-m1.metric(f"{opt_sym} Live Price", f"${cur_u:.2f}", f"{dist_vwap:+.2f}% vs VWAP")
-m2.metric("Intraday VWAP", f"${ovwap:.2f}")
-m3.metric(f"{opt_tf} RSI", f"{orsi:.1f}")
-if orsi <= 32 and cur_u < ovwap:
-st.success(f"🟢 CALL REVERSAL SETUP: {opt_sym} is oversold ({opt_tf} RSI {orsi:.1f}) and stretched {dist_vwap:.2f}% below VWAP — watch for a bounce back toward ${ovwap:.2f} VWAP!")
-rec_side = "calls"
-elif orsi >= 68 and cur_u > ovwap:
-st.error(f"🔴 PUT REVERSAL SETUP: {opt_sym} is overbought ({opt_tf} RSI {orsi:.1f}) and stretched {dist_vwap:+.2f}% above VWAP — watch for a pullback toward ${ovwap:.2f} VWAP!")
-rec_side = "puts"
-else:
-st.info(f"⚪ NO EXTREME REVERSAL YET: {opt_sym} RSI is {orsi:.1f} ({dist_vwap:+.2f}% vs VWAP). Wait for RSI < 32 (Calls) or > 68 (Puts).")
-rec_side = "calls" if cur_u <= ovwap else "puts"
-try:
-tk_o = yf.Ticker(opt_sym)
-exps = tk_o.options or []
-if exps:
-near_exp = exps[0]
-chain = tk_o.option_chain(near_exp)
-cdf = chain.calls if rec_side == "calls" else chain.puts
-cheap = cdf[(cdf["lastPrice"] > 0.05) & (cdf["lastPrice"] <= max_opt_px)].copy()
-if rec_side == "calls":
-cheap = cheap[cheap["strike"] >= cur_u * 0.99].head(6)
-else:
-cheap = cheap[cheap["strike"] <= cur_u * 1.01].tail(6)
-if not cheap.empty:
-show_cols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "impliedVolatility"] if c in cheap.columns]
-st.write(f"Nearest Cheap {rec_side.upper()} (Expiry: {near_exp}):")
-st.dataframe(cheap[show_cols], use_container_width=True, hide_index=True)
-except Exception:
-st.caption("Live option chain unavailable right now (market closed or weekend).")
+    st.subheader("⚡ QQQ & NVDA Intraday Reversal & Cheap Options Finder")
+    o_col1, o_col2, o_col3 = st.columns(3)
+    opt_sym = o_col1.selectbox("Select Ticker", ["QQQ", "NVDA", "SPY", "TSLA"])
+    opt_tf = o_col2.selectbox("Reversal Timeframe", ["1m", "2m", "5m", "15m", "30m", "1H"], index=2)
+    max_opt_px = o_col3.number_input("Max Option Price ($)", min_value=0.10, max_value=10.0, value=2.50, step=0.25)
+
+    oh = yf.Ticker(opt_sym).history(period="5d", interval=opt_tf, prepost=prepost)
+    if not oh.empty:
+        cur_u = float(oh["Close"].iloc[-1])
+        otp = (oh["High"] + oh["Low"] + oh["Close"]) / 3
+        ovwap = float(((otp * oh["Volume"]).groupby(oh.index.date).cumsum() / oh["Volume"].groupby(oh.index.date).cumsum()).iloc[-1])
+        orsi = float(calc_rsi(oh["Close"]).iloc[-1])
+        dist_vwap = ((cur_u / ovwap) - 1) * 100
+
+        m1, m2, m3 = st.columns(3)
+        m1.metric(f"{opt_sym} Live Price", f"${cur_u:.2f}", f"{dist_vwap:+.2f}% vs VWAP")
+        m2.metric("Intraday VWAP", f"${ovwap:.2f}")
+        m3.metric(f"{opt_tf} RSI", f"{orsi:.1f}")
+
+        if orsi <= 32 and cur_u < ovwap:
+            st.success(f"🟢 **CALL REVERSAL SETUP:** {opt_sym} is oversold ({opt_tf} RSI {orsi:.1f}) and stretched {dist_vwap:.2f}% below VWAP — watch for a bounce back toward ${ovwap:.2f} VWAP!")
+            rec_side = "calls"
+        elif orsi >= 68 and cur_u > ovwap:
+            st.error(f"🔴 **PUT REVERSAL SETUP:** {opt_sym} is overbought ({opt_tf} RSI {orsi:.1f}) and stretched {dist_vwap:+.2f}% above VWAP — watch for a pullback toward ${ovwap:.2f} VWAP!")
+            rec_side = "puts"
+        else:
+            st.info(f"⚪ **NO EXTREME REVERSAL YET:** {opt_sym} RSI is {orsi:.1f} ({dist_vwap:+.2f}% vs VWAP). Wait for RSI < 32 (Calls) or > 68 (Puts).")
+            rec_side = "calls" if cur_u <= ovwap else "puts"
+
+        try:
+            tk_o = yf.Ticker(opt_sym)
+            exps = tk_o.options or []
+            if exps:
+                near_exp = exps[0]
+                chain = tk_o.option_chain(near_exp)
+                cdf = chain.calls if rec_side == "calls" else chain.puts
+                cheap = cdf[(cdf["lastPrice"] > 0.05) & (cdf["lastPrice"] <= max_opt_px)].copy()
+                if rec_side == "calls":
+                    cheap = cheap[cheap["strike"] >= cur_u * 0.99].head(6)
+                else:
+                    cheap = cheap[cheap["strike"] <= cur_u * 1.01].tail(6)
+                if not cheap.empty:
+                    show_cols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "impliedVolatility"] if c in cheap.columns]
+                    st.write(f"**Nearest Cheap {rec_side.upper()} (Expiry: {near_exp}):**")
+                    st.dataframe(cheap[show_cols], use_container_width=True, hide_index=True)
+        except Exception:
+            st.caption("Live option chain unavailable right now (market closed or weekend).")
+
