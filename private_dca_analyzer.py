@@ -168,64 +168,64 @@ else:
 
     st.divider()
     ins_df, catalysts, risks, upside, tgt, short_str, earn_dt = fetch_intel(picked)
-     tf = st.radio("Chart Timeframe", ["1D (1 Year)", "1H (1 Month)", "15m (5 Days)"], horizontal=True)
+       tf = st.radio("Chart Timeframe", ["1D (1 Year)", "1H (1 Month)", "15m (5 Days)"], horizontal=True)
     if tf.startswith("15m"):
         h = yf.Ticker(picked).history(period="5d", interval="15m", prepost=include_prepost)
     elif tf.startswith("1H"):
         h = yf.Ticker(picked).history(period="1mo", interval="1h", prepost=include_prepost)
     else:
         h = yf.Ticker(picked).history(period="1y", interval="1d")
-    
+
     if not h.empty:
         tr = pd.concat([h["High"] - h["Low"], (h["High"] - h["Close"].shift()).abs(), (h["Low"] - h["Close"].shift()).abs()], axis=1).max(axis=1)
         atr = float(tr.rolling(14).mean().iloc[-1])
         stop_px = max(0.01, row["Price"] - 1.5 * atr)
         target_px = row["Price"] + 3.0 * atr
-    
+
         m1, m2, m3, m4, m5 = st.columns(5)
         m1.metric("Selected / Setup", f"{picked} ({row['Setup']})", f"${row['Price']:.2f} ({row['Chg%']:+.2f}%)")
         m2.metric("Stop-Loss (-1.5 ATR)", f"${stop_px:.2f}", f"ATR: ${atr:.2f}")
         m3.metric("Target (+3.0 ATR)", f"${target_px:.2f}", "1:2 Risk/Reward")
         m4.metric("Short Float / Earnings", short_str, f"Next Earn: {earn_dt}")
         m5.metric("1Y Analyst Target", upside, f"Target: ${tgt}" if tgt else "No target")
-    
+
         t1, t2, t3, t4 = st.columns(4)
         show_vwap = t1.checkbox("Show VWAP", value=True)
         show_bb = t2.checkbox("Show Bollinger Bands", value=True)
         show_sr = t3.checkbox("Show Support & Resistance", value=True)
         show_sma = t4.checkbox("Show SMA 20 / 50 / 200", value=True)
-    
+
         rs_s = calc_rsi(h["Close"])
         fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.76, 0.24])
         fig.add_trace(go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price", increasing_line_color="#22C55E", decreasing_line_color="#EF4444"), row=1, col=1)
-    
+
         if show_vwap:
             tp = (h["High"] + h["Low"] + h["Close"]) / 3
             vwap = (tp * h["Volume"]).groupby(h.index.date).cumsum() / h["Volume"].groupby(h.index.date).cumsum() if not tf.startswith("1D") else (tp * h["Volume"]).rolling(20).sum() / h["Volume"].rolling(20).sum()
             fig.add_trace(go.Scatter(x=h.index, y=vwap, name="VWAP", line=dict(color="#38BDF8", width=2)), row=1, col=1)
-    
+
         if show_bb:
             bb_mid, bb_std = h["Close"].rolling(20).mean(), h["Close"].rolling(20).std()
             fig.add_trace(go.Scatter(x=h.index, y=bb_mid + 2 * bb_std, name="BB Upper", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
             fig.add_trace(go.Scatter(x=h.index, y=bb_mid - 2 * bb_std, name="BB Lower", fill="tonexty", fillcolor="rgba(56,189,248,0.07)", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
-    
+
         if show_sma:
             fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.4)), row=1, col=1)
             fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.4)), row=1, col=1)
             fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#A855F7", width=1.6)), row=1, col=1)
-    
+
         if show_sr:
             recent = h.tail(30)
             res_lvl, sup_lvl = float(recent["High"].max()), float(recent["Low"].min())
             fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
             fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
-    
+
         step = pd.Timedelta(minutes=15) if tf.startswith("15m") else (pd.Timedelta(hours=1) if tf.startswith("1H") else pd.Timedelta(days=1))
         for dt in rs_s[rs_s < 35].index:
             fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
         for dt in rs_s[rs_s > 70].index:
             fig.add_vrect(x0=dt, x1=dt + step, fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
-    
+
         vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
         fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
         fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
