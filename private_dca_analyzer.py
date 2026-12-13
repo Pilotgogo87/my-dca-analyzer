@@ -132,7 +132,7 @@ def scan_daily(syms, prepost=True):
     d1 = yf.download(syms, period="1y", group_by="ticker", auto_adjust=True, progress=False)
     h1 = yf.download(syms, period="1mo", interval="1h", prepost=prepost, group_by="ticker", auto_adjust=True, progress=False)
     return d1, h1
-      @st.cache_data(ttl=3600)
+@st.cache_data(ttl=3600)
 def fetch_short_floats(syms_tuple):
     shorts = {}
     for s in syms_tuple:
