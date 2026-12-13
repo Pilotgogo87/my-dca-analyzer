@@ -25,7 +25,10 @@ for sym in st.session_state.syms:
 
 board = pd.DataFrame(rows)
 grid = st.dataframe(board.style.format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "RSI": "{:.1f}", "Vol": "{:.1f}x"}), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True)
-picked = board.iloc[grid.selection.rows[0] if grid.selection.rows else 0]["Symbol"]
+idx = grid.selection.rows[0] if grid.selection.rows else 0
+picked = board.iloc[idx]["Symbol"]
+row = board.iloc[idx]
+
 @st.cache_data(ttl=900)
 def fetch_intel(sym):
     tk = yf.Ticker(sym)
@@ -33,7 +36,7 @@ def fetch_intel(sym):
     raw_titles = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:8]]
     try:
         url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
-  url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
+        xml_data = urllib.request.urlopen(url, timeout=5).read()
 
         root = ET.fromstring(xml_data)
         for item in root.findall(".//item/title")[:8]:
@@ -60,10 +63,6 @@ def fetch_intel(sym):
     cur, tgt = info.get("currentPrice"), info.get("targetMeanPrice")
     upside = f"{((tgt / cur) - 1) * 100:+.1f}%" if cur and tgt else "N/A"
     return ins, catalysts, risks, neutral, upside, tgt
-
-    news = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:6]]
-    info = tk.info or {}; cur, tgt = info.get("currentPrice"), info.get("targetMeanPrice")
-    return ins, [x for x in news if x], f"{((tgt/cur)-1)*100:+.1f}%" if cur and tgt else "N/A", tgt
 
 st.divider()
 ins_df, catalysts, risks, neutral, upside, tgt = fetch_intel(picked)
@@ -92,15 +91,14 @@ if not h.empty:
         go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.5)),
         go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.5)),
         go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#EF4444", width=1.5))
-    ])
-    for dt in rs_s[rs_s < 35].index:
+          fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
+        st.plotly_chart(fig, use_container_width=True)
+
         fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.15, line_width=0)
     for dt in rs_s[rs_s > 70].index:
         fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.15, line_width=0)
     fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
-    st.plotly_chart(fig, use_container_width=True)
-ins_df, catalysts, risks, neutral, upside, tgt = fetch_intel(picked)
-st.subheader(f"🔮 What-If Scenario Simulator: {picked}")
+    st.subheader(f"🔮 What-If Scenario Simulator: {picked}")
 w1, w2, w3 = st.columns(3)
 shares_held = w1.number_input("Your Shares", min_value=0, value=1000, step=100)
 what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Guidance or -40% Dilution", -80, 300, 50, 5)
@@ -111,32 +109,26 @@ w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impa
 c1, c2, c3 = st.columns(3)
 with c1:
     st.subheader("🟢 Bullish Catalysts")
-    for x in catalysts[:5]: st.write(x)
-    if not catalysts: st.caption("No recent catalyst headlines.")
+    for x in catalysts[:5]:
+        st.write(x)
+    if not catalysts:
+        st.caption("No recent catalyst headlines.")
 with c2:
     st.subheader("🔴 Risks & Red Flags")
-    for x in risks[:5]: st.write(x)
-    if not risks: st.caption("No dilution/risk flags detected.")
+    for x in risks[:5]:
+        st.write(x)
+    if not risks:
+        st.caption("No dilution/risk flags detected.")
 with c3:
-    st.subheader("Insider Transactions")
-    st.dataframe(ins_df, use_container_width=True, hide_index=True) if not ins_df.empty else st.caption("No recent insider filings.")
-
-c1, c2 = st.columns(2)
-with c1:
     st.subheader("Insider Transactions")
     if not ins_df.empty:
         st.dataframe(ins_df, use_container_width=True, hide_index=True)
     else:
         st.caption("No recent insider filings.")
-with c2:
-    st.subheader("Latest News & Sentiment")
-    if headlines:
-        for item in headlines:
-            st.write(item)
-    else:
-        st.caption("No recent headlines.")
+
 live_refresh = st.sidebar.checkbox("Live 5m Refresh")
 if live_refresh:
     time.sleep(300)
     st.rerun()
+
 
