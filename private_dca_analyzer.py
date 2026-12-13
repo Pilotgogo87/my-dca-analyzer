@@ -34,12 +34,11 @@ def fetch_intel(sym):
     tk = yf.Ticker(sym)
     ins = tk.insider_transactions.head(8) if tk.insider_transactions is not None else pd.DataFrame()
     raw_titles = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:8]]
-    try:
-             url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
-
+       try:
+        url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
         xml_data = urllib.request.urlopen(url, timeout=5).read()
-
         root = ET.fromstring(xml_data)
+
         for item in root.findall(".//item/title")[:8]:
             if item.text:
                 raw_titles.append(item.text)
