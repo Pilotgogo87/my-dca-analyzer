@@ -33,6 +33,7 @@ if st.sidebar.button("Reset"):
     st.query_params["syms"] = ",".join(TICKERS)
     st.rerun()
 
+include_prepost = st.sidebar.checkbox("Include Pre/After-Hours", value=True)
 live_refresh = st.sidebar.checkbox("Live 5m Refresh")
 
 def calc_rsi(series, period=14):
@@ -42,11 +43,11 @@ def calc_rsi(series, period=14):
     return 100 - (100 / (1 + gain / loss))
 
 @st.cache_data(ttl=300)
-def scan_daily(syms):
+def scan_daily(syms, prepost=True):
     if not syms:
         return pd.DataFrame(), pd.DataFrame()
     d1 = yf.download(syms, period="1y", group_by="ticker", auto_adjust=True, progress=False)
-    h1 = yf.download(syms, period="1mo", interval="1h", group_by="ticker", auto_adjust=True, progress=False)
+    h1 = yf.download(syms, period="1mo", interval="1h", prepost=prepost, group_by="ticker", auto_adjust=True, progress=False)
     return d1, h1
 
 @st.cache_data(ttl=900)
@@ -57,51 +58,53 @@ def fetch_intel(sym):
     except Exception:
         ins = pd.DataFrame()
 
-    raw_titles = []
+    raw_items = []
     try:
-        raw_titles = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:8]]
+        for n in (tk.news or [])[:8]:
+            c_obj = n.get("content", {})
+            title = c_obj.get("title") or n.get("title", "")
+            link = (c_obj.get("canonicalUrl") or {}).get("url") or (c_obj.get("clickThroughUrl") or {}).get("url") or n.get("link", "")
+            if title:
+                raw_items.append((title, link))
     except Exception:
         pass
 
     try:
-        rss_host = "https://google.com"
-        rss_path = f"/rss/search?q={sym}+stock&hl=en-US&gl=US&ceid=US:en"
-        xml_data = urllib.request.urlopen(rss_host + rss_path, timeout=5).read()
+        rss_url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
+        xml_data = urllib.request.urlopen(rss_url, timeout=5).read()
         root = ET.fromstring(xml_data)
-        for item in root.findall(".//item/title")[:8]:
-            if item.text:
-                raw_titles.append(item.text)
+        for item in root.findall(".//item")[:8]:
+            t_txt = item.findtext("title") or ""
+            l_txt = item.findtext("link") or ""
+            if t_txt:
+                raw_items.append((t_txt, l_txt))
     except Exception:
         pass
 
-    seen, catalysts, risks, neutral = set(), [], [], []
+    seen, catalysts, risks = set(), [], []
     bull_words = ["guidance", "contract", "order", "acquisition", "beat", "surge", "launch", "partnership", "upgrade", "growth", "100m", "million"]
     bear_words = ["offering", "dilution", "reverse split", "delisting", "miss", "drop", "lawsuit", "debt", "downgrade", "warning", "loss"]
 
-    for t in raw_titles:
-        clean = t.strip()
+    for title, link in raw_items:
+        clean = title.strip().replace("[", "(").replace("]", ")")
         if not clean or clean in seen:
             continue
         seen.add(clean)
+        label = f"[{clean}]({link})" if link else clean
         low = clean.lower()
         if any(w in low for w in bear_words):
-            risks.append(f"🔴 {clean}")
+            risks.append(f"🔴 {label}")
         elif any(w in low for w in bull_words):
-            catalysts.append(f"🟢 {clean}")
-        else:
-            neutral.append(f"⚪ {clean}")
+            catalysts.append(f"🟢 {label}")
 
     try:
         info = tk.info or {}
-        cur = info.get("currentPrice")
-        tgt = info.get("targetMeanPrice")
+        cur, tgt = info.get("currentPrice"), info.get("targetMeanPrice")
         upside = f"{((tgt / cur) - 1) * 100:+.1f}%" if cur and tgt else "N/A"
         sf = info.get("shortPercentOfFloat")
         short_str = f"{sf * 100:.1f}%" if sf else "N/A"
     except Exception:
-        tgt = None
-        upside = "N/A"
-        short_str = "N/A"
+        tgt, upside, short_str = None, "N/A", "N/A"
 
     try:
         cal = tk.calendar
@@ -109,60 +112,43 @@ def fetch_intel(sym):
     except Exception:
         earn_dt = "N/A"
 
-    return ins, catalysts, risks, neutral, upside, tgt, short_str, earn_dt
+    return ins, catalysts, risks, upside, tgt, short_str, earn_dt
 
 st.title("My Daily Trading Watchlist")
-raw_data, raw_1h = scan_daily(st.session_state.syms)
+raw_data, raw_1h = scan_daily(st.session_state.syms, include_prepost)
 
 rows = []
 for sym in st.session_state.syms:
     try:
-        if isinstance(raw_data.columns, pd.MultiIndex):
-            if sym not in raw_data.columns.get_level_values(0):
-                continue
-            df_s = raw_data[sym].dropna()
-        else:
-            df_s = raw_data.dropna()
+        df_s = raw_data[sym].dropna() if isinstance(raw_data.columns, pd.MultiIndex) else raw_data.dropna()
+        if len(df_s) <= 35:
+            continue
+        c = df_s["Close"]
+        rsi_1d = float(calc_rsi(c).iloc[-1])
+        live_px = float(c.iloc[-1])
+        prev_px = float(c.iloc[-2])
+        rsi_1h = float("nan")
 
-        if len(df_s) > 35:
-            c = df_s["Close"]
-            rsi_1d = float(calc_rsi(c).iloc[-1])
+        try:
+            df_h = raw_1h[sym].dropna() if isinstance(raw_1h.columns, pd.MultiIndex) else raw_1h.dropna()
+            if len(df_h) > 15:
+                rsi_1h = float(calc_rsi(df_h["Close"]).iloc[-1])
+                if include_prepost:
+                    live_px = float(df_h["Close"].iloc[-1])
+                    if df_h.index[-1].date() > df_s.index[-1].date():
+                        prev_px = float(c.iloc[-1])
+        except Exception:
+            pass
 
-            rsi_1h = float("nan")
-            try:
-                if isinstance(raw_1h.columns, pd.MultiIndex) and sym in raw_1h.columns.get_level_values(0):
-                    df_h = raw_1h[sym].dropna()
-                else:
-                    df_h = raw_1h.dropna()
-                if len(df_h) > 15:
-                    rsi_1h = float(calc_rsi(df_h["Close"]).iloc[-1])
-            except Exception:
-                pass
+        macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
+        macd_bull = bool(macd.iloc[-1] > macd.ewm(span=9, adjust=False).mean().iloc[-1])
+        bb_low = float(c.rolling(20).mean().iloc[-1] - 2 * c.rolling(20).std().iloc[-1])
+        vol = float(df_s["Volume"].iloc[-1] / df_s["Volume"].rolling(20).mean().iloc[-1])
 
-            macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
-            macd_bull = bool(macd.iloc[-1] > macd.ewm(span=9, adjust=False).mean().iloc[-1])
-            bb_low = float(c.rolling(20).mean().iloc[-1] - 2 * c.rolling(20).std().iloc[-1])
-            vol = float(df_s["Volume"].iloc[-1] / df_s["Volume"].rolling(20).mean().iloc[-1])
+        score = sum([rsi_1d < 40, macd_bull, live_px <= bb_low * 1.02, vol > 1.5, live_px > float(c.rolling(200).mean().iloc[-1])])
+        zone = "4X Strong Buy" if score >= 4 else ("3X Buy" if score == 3 else ("Trim" if rsi_1d > 70 else "Hold"))
 
-            score = sum([
-                rsi_1d < 40,
-                macd_bull,
-                float(c.iloc[-1]) <= bb_low * 1.02,
-                vol > 1.5,
-                float(c.iloc[-1]) > float(c.rolling(200).mean().iloc[-1])
-            ])
-            zone = "4X Strong Buy" if score >= 4 else ("3X Buy" if score == 3 else ("Trim" if rsi_1d > 70 else "Hold"))
-
-            rows.append({
-                "Symbol": sym,
-                "Price": float(c.iloc[-1]),
-                "Chg%": float((c.iloc[-1] / c.iloc[-2] - 1) * 100),
-                "1D RSI": rsi_1d,
-                "1H RSI": rsi_1h,
-                "Vol": vol,
-                "Setup": f"{score}/5 ★",
-                "Zone": zone
-            })
+        rows.append({"Symbol": sym, "Price": live_px, "Chg%": ((live_px / prev_px) - 1) * 100, "1D RSI": rsi_1d, "1H RSI": rsi_1h, "Vol": vol, "Setup": f"{score}/5 ★", "Zone": zone})
     except Exception:
         continue
 
@@ -170,22 +156,10 @@ if not rows:
     st.warning("No stock data loaded. Click Reset in the sidebar.")
 else:
     board = pd.DataFrame(rows)
-    palette = {
-        "4X Strong Buy": "background-color: #8B5CF6; color: white",
-        "3X Buy": "background-color: #22C55E; color: white",
-        "Hold": "background-color: #374151; color: white",
-        "Trim": "background-color: #EF4444; color: white"
-    }
-
+    palette = {"4X Strong Buy": "background-color:#8B5CF6;color:white", "3X Buy": "background-color:#22C55E;color:white", "Hold": "background-color:#374151;color:white", "Trim": "background-color:#EF4444;color:white"}
     grid = st.dataframe(
-        board.style
-        .map(lambda v: palette.get(v, ""), subset=["Zone"])
-        .format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x"}, na_rep="—"),
-        on_select="rerun",
-        selection_mode="single-row",
-        use_container_width=True,
-        hide_index=True,
-        height=480
+        board.style.map(lambda v: palette.get(v, ""), subset=["Zone"]).format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x"}, na_rep="—"),
+        on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=480
     )
 
     idx = grid.selection.rows[0] if grid.selection.rows else 0
@@ -193,17 +167,12 @@ else:
     row = board.iloc[idx]
 
     st.divider()
-    ins_df, catalysts, risks, neutral, upside, tgt, short_str, earn_dt = fetch_intel(picked)
+    ins_df, catalysts, risks, upside, tgt, short_str, earn_dt = fetch_intel(picked)
     h = yf.Ticker(picked).history(period="1y")
 
     if not h.empty:
-        tr = pd.concat([
-            h["High"] - h["Low"],
-            (h["High"] - h["Close"].shift()).abs(),
-            (h["Low"] - h["Close"].shift()).abs()
-        ], axis=1).max(axis=1)
+        tr = pd.concat([h["High"] - h["Low"], (h["High"] - h["Close"].shift()).abs(), (h["Low"] - h["Close"].shift()).abs()], axis=1).max(axis=1)
         atr = float(tr.rolling(14).mean().iloc[-1])
-
         stop_px = max(0.01, row["Price"] - 1.5 * atr)
         target_px = row["Price"] + 3.0 * atr
 
@@ -220,27 +189,13 @@ else:
         show_sma = t3.checkbox("Show SMA 20 / 50 / 200", value=True)
 
         rs_s = calc_rsi(h["Close"])
-
-        fig = make_subplots(
-            rows=2, cols=1, shared_xaxes=True,
-            vertical_spacing=0.04, row_heights=[0.76, 0.24]
-        )
-
-        fig.add_trace(
-            go.Candlestick(
-                x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"],
-                name="Price", increasing_line_color="#22C55E", decreasing_line_color="#EF4444"
-            ),
-            row=1, col=1
-        )
+        fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.04, row_heights=[0.76, 0.24])
+        fig.add_trace(go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price", increasing_line_color="#22C55E", decreasing_line_color="#EF4444"), row=1, col=1)
 
         if show_bb:
-            bb_mid = h["Close"].rolling(20).mean()
-            bb_std = h["Close"].rolling(20).std()
-            bb_up = bb_mid + 2 * bb_std
-            bb_dn = bb_mid - 2 * bb_std
-            fig.add_trace(go.Scatter(x=h.index, y=bb_up, name="BB Upper", line=dict(color="rgba(56, 189, 248, 0.45)", width=1, dash="dot")), row=1, col=1)
-            fig.add_trace(go.Scatter(x=h.index, y=bb_dn, name="BB Lower", fill="tonexty", fillcolor="rgba(56, 189, 248, 0.07)", line=dict(color="rgba(56, 189, 248, 0.45)", width=1, dash="dot")), row=1, col=1)
+            bb_mid, bb_std = h["Close"].rolling(20).mean(), h["Close"].rolling(20).std()
+            fig.add_trace(go.Scatter(x=h.index, y=bb_mid + 2 * bb_std, name="BB Upper", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
+            fig.add_trace(go.Scatter(x=h.index, y=bb_mid - 2 * bb_std, name="BB Lower", fill="tonexty", fillcolor="rgba(56,189,248,0.07)", line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot")), row=1, col=1)
 
         if show_sma:
             fig.add_trace(go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.4)), row=1, col=1)
@@ -249,68 +204,44 @@ else:
 
         if show_sr:
             recent = h.tail(30)
-            res_lvl = float(recent["High"].max())
-            sup_lvl = float(recent["Low"].min())
+            res_lvl, sup_lvl = float(recent["High"].max()), float(recent["Low"].min())
             fig.add_hline(y=res_lvl, line_dash="dash", line_color="#EF4444", annotation_text=f"Resistance ${res_lvl:.2f}", annotation_position="top left", row=1, col=1)
             fig.add_hline(y=sup_lvl, line_dash="dash", line_color="#22C55E", annotation_text=f"Support ${sup_lvl:.2f}", annotation_position="bottom left", row=1, col=1)
 
-        for dt in rs_s[rs_s < 35].index:
-            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
-        for dt in rs_s[rs_s > 70].index:
-            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
-
-        vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
-        fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
-        fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
-
-        fig.update_layout(
-            height=560,
-            xaxis_rangeslider_visible=False,
-            margin=dict(l=0, r=0, t=20, b=0),
-            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0)
-        )
-        fig.update_yaxes(title_text="Price ($)", row=1, col=1)
-        fig.update_yaxes(title_text="Volume", row=2, col=1)
-        st.plotly_chart(fig, use_container_width=True)
-
-    st.subheader(f"🎯 Position Sizer & What-If Simulator: {picked}")
-    p1, p2, p3, p4 = st.columns(4)
-    acct_size = p1.number_input("Trading Account ($)", min_value=100, value=10000, step=500)
-    risk_pct = p2.number_input("Max Risk per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
-    risk_dollars = acct_size * (risk_pct / 100)
-    risk_per_share = max(0.01, row["Price"] - stop_px)
-    rec_shares = int(risk_dollars // risk_per_share)
-    pos_cost = rec_shares * row["Price"]
-    p3.metric("Recommended Position", f"{rec_shares:,} Shares", f"Cost: ${pos_cost:,.2f}")
-    p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop: ${stop_px:.2f}")
-
-    w1, w2, w3 = st.columns(3)
-    shares_held = w1.number_input("What-If Shares", min_value=0, value=max(1, rec_shares), step=10)
-    what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Catalyst or -40% Drop", -80, 300, 50, 5)
-    sim_price = row["Price"] * (1 + what_if_pct / 100)
-    sim_pnl = (sim_price - row["Price"]) * shares_held
-    w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${sim_pnl:+,.2f}")
-
-    c1, c2, c3 = st.columns(3)
-    with c1:
-        st.subheader("🟢 Bullish Catalysts")
-        for x in catalysts[:5]:
-            st.write(x)
-        if not catalysts:
-            st.caption("No recent catalyst headlines.")
-    with c2:
-        st.subheader("🔴 Risks & Red Flags")
-        for x in risks[:5]:
-            st.write(x)
-        if not risks:
-            st.caption("No dilution/risk flags detected.")
-    with c3:
-        st.subheader("Insider Transactions")
-        if not ins_df.empty:
-            st.dataframe(ins_df, use_container_width=True, hide_index=True)
-        else:
-            st.caption("No recent insider filings.")
-
+for dt in rs_s[rs_s < 35].index:
+fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.14, line_width=0, row=1, col=1)
+for dt in rs_s[rs_s > 70].index:
+fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.14, line_width=0, row=1, col=1)
+vol_colors = ["#22C55E" if c >= o else "#EF4444" for c, o in zip(h["Close"], h["Open"])]
+fig.add_trace(go.Bar(x=h.index, y=h["Volume"], name="Volume", marker_color=vol_colors, opacity=0.75), row=2, col=1)
+fig.add_trace(go.Scatter(x=h.index, y=h["Volume"].rolling(20).mean(), name="Avg Vol (20D)", line=dict(color="#F59E0B", width=1.3)), row=2, col=1)
+fig.update_layout(height=560, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0), legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0))
+st.plotly_chart(fig, use_container_width=True)
+st.subheader(f"🎯 Position Sizer & What-If Simulator: {picked}")
+p1, p2, p3, p4 = st.columns(4)
+acct_size = p1.number_input("Trading Account ($)", min_value=100, value=10000, step=500)
+risk_pct = p2.number_input("Max Risk per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
+risk_per_share = max(0.01, row["Price"] - stop_px)
+rec_shares = int((acct_size * (risk_pct / 100)) // risk_per_share)
+p3.metric("Recommended Position", f"{rec_shares:,} Shares", f"Cost: ${rec_shares * row['Price']:,.2f}")
+p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop: ${stop_px:.2f}")
+w1, w2, w3 = st.columns(3)
+shares_held = w1.number_input("What-If Shares", min_value=0, value=max(1, rec_shares), step=10)
+what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Catalyst or -40% Drop", -80, 300, 50, 5)
+sim_price = row["Price"] * (1 + what_if_pct / 100)
+w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${(sim_price - row['Price']) * shares_held:+,.2f}")
+c1, c2, c3 = st.columns(3)
+with c1:
+st.subheader("🟢 Bullish Catalysts")
+for x in catalysts[:5]: st.markdown(x)
+if not catalysts: st.caption("No recent catalyst headlines.")
+with c2:
+st.subheader("🔴 Risks & Red Flags")
+for x in risks[:5]: st.markdown(x)
+if not risks: st.caption("No dilution/risk flags detected.")
+with c3:
+st.subheader("Insider Transactions")
+st.dataframe(ins_df, use_container_width=True, hide_index=True) if not ins_df.empty else st.caption("No recent insider filings.")
 if live_refresh:
-    time.sleep(300)
-    st.rerun()
+time.sleep(300)
+st.rerun()
