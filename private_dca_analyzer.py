@@ -33,7 +33,8 @@ def fetch_intel(sym):
     raw_titles = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:8]]
     try:
         url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
-        xml_data = urllib.request.urlopen(url, timeout=5).read()
+  url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
+
         root = ET.fromstring(xml_data)
         for item in root.findall(".//item/title")[:8]:
             if item.text:
@@ -65,7 +66,8 @@ def fetch_intel(sym):
     return ins, [x for x in news if x], f"{((tgt/cur)-1)*100:+.1f}%" if cur and tgt else "N/A", tgt
 
 st.divider()
-ins_df, headlines, upside, tgt = fetch_intel(picked)
+ins_df, catalysts, risks, neutral, upside, tgt = fetch_intel(picked)
+
 h = yf.Ticker(picked).history(period="1y")
 
 if not h.empty:
