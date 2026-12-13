@@ -37,35 +37,35 @@ st.divider()
 ins_df, headlines, upside, tgt = fetch_intel(picked)
 h = yf.Ticker(picked).history(period="1y")
 
-    if not h.empty:
-        tr = pd.concat([
-            h["High"] - h["Low"],
-            (h["High"] - h["Close"].shift()).abs(),
-            (h["Low"] - h["Close"].shift()).abs()
-        ], axis=1).max(axis=1)
-        atr = float(tr.rolling(14).mean().iloc[-1])
+if not h.empty:
+    tr = pd.concat([
+        h["High"] - h["Low"],
+        (h["High"] - h["Close"].shift()).abs(),
+        (h["Low"] - h["Close"].shift()).abs()
+    ], axis=1).max(axis=1)
+    atr = float(tr.rolling(14).mean().iloc[-1])
 
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Selected Stock", picked, f"${row['Price']:.2f} ({row['Chg%']:+.2f}%)")
-        m2.metric("Signal Zone", row["Zone"], f"RSI: {row['RSI']:.1f}")
-        m3.metric("14D ATR (Volatility)", f"${atr:.2f}", f"Rel Vol: {row['Vol']:.1f}x")
-        m4.metric("1Y Expected Growth", upside, f"Target: ${tgt}" if tgt else "No target")
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Selected Stock", picked, f"${row['Price']:.2f} ({row['Chg%']:+.2f}%)")
+    m2.metric("Signal Zone", row["Zone"], f"RSI: {row['RSI']:.1f}")
+    m3.metric("14D ATR (Volatility)", f"${atr:.2f}", f"Rel Vol: {row['Vol']:.1f}x")
+    m4.metric("1Y Expected Growth", upside, f"Target: ${tgt}" if tgt else "No target")
 
-        dh = h["Close"].diff()
-        rs_s = 100 - (100 / (1 + dh.clip(lower=0).ewm(alpha=1/14, adjust=False).mean() / (-dh.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()))
+    dh = h["Close"].diff()
+    rs_s = 100 - (100 / (1 + dh.clip(lower=0).ewm(alpha=1/14, adjust=False).mean() / (-dh.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()))
 
-        fig = go.Figure([
-            go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price"),
-            go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.5)),
-            go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.5)),
-            go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#EF4444", width=1.5))
-        ])
-        for dt in rs_s[rs_s < 35].index:
-            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.15, line_width=0)
-        for dt in rs_s[rs_s > 70].index:
-            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.15, line_width=0)
-        fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
-        st.plotly_chart(fig, use_container_width=True)
+    fig = go.Figure([
+        go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price"),
+        go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.5)),
+        go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.5)),
+        go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#EF4444", width=1.5))
+    ])
+    for dt in rs_s[rs_s < 35].index:
+        fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.15, line_width=0)
+    for dt in rs_s[rs_s > 70].index:
+        fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.15, line_width=0)
+    fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
+    st.plotly_chart(fig, use_container_width=True)
 
     c1, c2 = st.columns(2)
     with c1:
