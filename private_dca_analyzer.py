@@ -132,6 +132,16 @@ def scan_daily(syms, prepost=True):
     d1 = yf.download(syms, period="1y", group_by="ticker", auto_adjust=True, progress=False)
     h1 = yf.download(syms, period="1mo", interval="1h", prepost=prepost, group_by="ticker", auto_adjust=True, progress=False)
     return d1, h1
+      @st.cache_data(ttl=3600)
+def fetch_short_floats(syms_tuple):
+    shorts = {}
+    for s in syms_tuple:
+        try:
+            sf = (yf.Ticker(s).info or {}).get("shortPercentOfFloat")
+            shorts[s] = round(float(sf) * 100, 1) if sf else 0.0
+        except Exception:
+            shorts[s] = 0.0
+    return shorts
 
 @st.cache_data(ttl=300)
 def fetch_live_quotes(tickers_tuple):
@@ -619,6 +629,7 @@ else:
     mp4.metric("Market Mood", regime, f"SPY: {spy_chg:+.2f}%")
 
     raw_data, raw_1h = scan_daily(st.session_state.syms, include_prepost)
+    short_map = fetch_short_floats(tuple(st.session_state.syms))
 
     rows = []
     price_map = {}
@@ -690,9 +701,11 @@ else:
         st.warning("No stock data loaded. Click Reset Watchlist in the sidebar.")
     else:
         full_board = pd.DataFrame(rows)
-        flt = st.radio("Filter Stocks", ["All Stocks", "BUY Signals", "SELL / TRIM Signals", "Volume Spikes (>1.5x)", "Beating SPY"], horizontal=True)
+           flt = st.radio("Filter Stocks", ["All Stocks", "BUY Signals", "Short Squeeze (>15%)", "SELL / TRIM Signals", "Volume Spikes (>1.5x)", "Beating SPY"], horizontal=True)
         if flt == "BUY Signals":
             board = full_board[full_board["Signal"].isin(["BUY", "STRONG BUY"])].reset_index(drop=True)
+        elif flt == "Short Squeeze (>15%)":
+            board = full_board[full_board["Short %"] >= 15.0].sort_values(by="Short %", ascending=False).reset_index(drop=True)
         elif flt == "SELL / TRIM Signals":
             board = full_board[full_board["Signal"].isin(["SELL", "TRIM"])].reset_index(drop=True)
         elif flt == "Volume Spikes (>1.5x)":
@@ -701,7 +714,7 @@ else:
             board = full_board[full_board["vs SPY"] > 0].reset_index(drop=True)
         else:
             board = full_board.copy()
-        if board.empty:
+
             board = full_board.copy()
 
         display_board = board.drop(columns=["Score"])
