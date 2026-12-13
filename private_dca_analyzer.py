@@ -547,78 +547,87 @@ else:
                 fig.add_trace(go.Scatter(x=h.index, y=macd_line, name="MACD", line=dict(color="#38BDF8", width=1.4)), row=3, col=1)
                 fig.add_trace(go.Scatter(x=h.index, y=sig_line, name="Signal", line=dict(color="#F59E0B", width=1.4)), row=3, col=1)
                 fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
-fig.update_layout(height=640, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0), legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0))
-st.plotly_chart(fig, use_container_width=True)
-else:
-stop_px = max(0.01, row["Price"] * 0.92)
-c1, c2, c3 = st.columns(3)
-with c1:
-st.subheader("🟢 Positive News & Catalysts")
-for x in catalysts[:6]:
-st.markdown(x)
-if not catalysts:
-st.caption("No positive catalyst headlines right now.")
-with c2:
-st.subheader("🔴 Negative News & Red Flags")
-for x in risks[:6]:
-st.markdown(x)
-if not risks:
-st.caption("No negative news or dilution warnings found.")
-with c3:
-st.subheader("👔 Real Insider Buys / Sells")
-if not ins_df.empty:
-st.dataframe(ins_df, use_container_width=True, hide_index=True)
-else:
-st.caption("No recent paid insider buys or sales.")
-with tab_whatif:
-st.subheader(f"🎯 Safe Position Size Calculator for {picked}")
-p1, p2, p3, p4 = st.columns(4)
-acct_size = p1.number_input("Total Account Balance ($)", min_value=100, value=10000, step=500)
-risk_pct = p2.number_input("Max Risk Per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
-risk_per_share = max(0.01, row["Price"] - stop_px)
-rec_shares = int((acct_size * (risk_pct / 100)) // risk_per_share)
-p3.metric("Recommended Shares", f"{rec_shares:,} Shares", f"Total Cost: ${rec_shares * row['Price']:,.2f}")
-p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop Price: ${stop_px:.2f}")
-st.divider()
-st.subheader(f"🔮 What-If Price Scenario Simulator ({picked})")
-w1, w2, w3 = st.columns(3)
-shares_held = w1.number_input("Simulated Shares", min_value=1, value=max(1, rec_shares), step=10, key=f"wi_sh_{picked}")
-what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Good News or -40% Bad News", -80, 300, 50, 5, key=f"wi_sl_{picked}")
-sim_price = row["Price"] * (1 + what_if_pct / 100)
-w3.metric("Future Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"Profit / Loss: ${(sim_price - row['Price']) * shares_held:+,.2f}")
-with tab_trades:
-st.subheader("💼 Log a Quick Day-Trade (Saved in URL)")
-t_col1, t_col2, t_col3, t_col4, t_col5 = st.columns([1.2, 1, 1, 1, 1])
-t_sym = t_col1.selectbox("Ticker", st.session_state.syms, index=st.session_state.syms.index(picked) if picked in st.session_state.syms else 0)
-def_px = float(price_map.get(t_sym, row["Price"]))
-t_sh = t_col2.number_input("Shares", min_value=1, value=max(1, rec_shares), step=10, key=f"tr_sh_{t_sym}")
-t_ent = t_col3.number_input("Entry ($)", min_value=0.01, value=def_px, step=0.05, format="%.2f", key=f"tr_ent_{t_sym}")
-t_stp = t_col4.number_input("Stop ($)", min_value=0.01, value=float(max(0.01, def_px * 0.92)), step=0.05, format="%.2f", key=f"tr_stp_{t_sym}")
-if t_col5.button("Save Trade", use_container_width=True):
-st.session_state.trades.append({"Symbol": t_sym, "Shares": int(t_sh), "Entry": float(t_ent), "Stop": float(t_stp)})
-save_trades(st.session_state.trades)
-st.rerun()
-if st.session_state.trades:
-t_rows = []
-tot_pnl = 0.0
-for tr_item in st.session_state.trades:
-s_name = tr_item["Symbol"]
-cur_p = price_map.get(s_name, tr_item["Entry"])
-pnl_d = (cur_p - tr_item["Entry"]) * tr_item["Shares"]
-pnl_p = ((cur_p / tr_item["Entry"]) - 1) * 100
-to_stop = ((cur_p / tr_item["Stop"]) - 1) * 100
-tot_pnl += pnl_d
-t_rows.append({"Symbol": s_name, "Shares": tr_item["Shares"], "Entry": tr_item["Entry"], "Live Price": cur_p, "Stop-Loss": tr_item["Stop"], "Distance to Stop": to_stop, "Open P&L ($)": pnl_d, "Open P&L (%)": pnl_p})
-t_df = pd.DataFrame(t_rows)
-st.metric("Total Open Unrealized P&L", f"${tot_pnl:+,.2f}")
-st.dataframe(t_df.style.format({"Entry": "${:.2f}", "Live Price": "${:.2f}", "Stop-Loss": "${:.2f}", "Distance to Stop": "{:+.1f}%", "Open P&L ($)": "${:+,.2f}", "Open P&L (%)": "{:+.2f}%"}), use_container_width=True, hide_index=True)
-if st.button("Clear All Open Trades"):
-st.session_state.trades = []
-save_trades([])
-st.rerun()
-else:
-st.info("No day-trades logged yet. Add a trade above to see live P&L and draw Entry/Stop lines onto your chart.")
+                fig.update_layout(height=640, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0), legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="left", x=0))
+                fig.update_yaxes(title_text="Price ($)", row=1, col=1)
+                fig.update_yaxes(title_text="Volume", row=2, col=1)
+                fig.update_yaxes(title_text="MACD", row=3, col=1)
+                st.plotly_chart(fig, use_container_width=True)
+            else:
+                stop_px = max(0.01, row["Price"] * 0.92)
+
+            c1, c2, c3 = st.columns(3)
+            with c1:
+                st.subheader("🟢 Positive News & Catalysts")
+                for x in catalysts[:6]:
+                    st.markdown(x)
+                if not catalysts:
+                    st.caption("No positive catalyst headlines right now.")
+            with c2:
+                st.subheader("🔴 Negative News & Red Flags")
+                for x in risks[:6]:
+                    st.markdown(x)
+                if not risks:
+                    st.caption("No negative news or dilution warnings found.")
+            with c3:
+                st.subheader("👔 Real Insider Buys / Sells")
+                if not ins_df.empty:
+                    st.dataframe(ins_df, use_container_width=True, hide_index=True)
+                else:
+                    st.caption("No recent paid insider buys or sales.")
+
+        with tab_whatif:
+            st.subheader(f"🎯 Safe Position Size Calculator for {picked}")
+            p1, p2, p3, p4 = st.columns(4)
+            acct_size = p1.number_input("Total Account Balance ($)", min_value=100, value=10000, step=500)
+            risk_pct = p2.number_input("Max Risk Per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
+            risk_per_share = max(0.01, row["Price"] - stop_px)
+            rec_shares = int((acct_size * (risk_pct / 100)) // risk_per_share)
+            p3.metric("Recommended Shares", f"{rec_shares:,} Shares", f"Total Cost: ${rec_shares * row['Price']:,.2f}")
+            p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop Price: ${stop_px:.2f}")
+
+            st.divider()
+            st.subheader(f"🔮 What-If Price Scenario Simulator ({picked})")
+            w1, w2, w3 = st.columns(3)
+            shares_held = w1.number_input("Simulated Shares", min_value=1, value=max(1, rec_shares), step=10, key=f"wi_sh_{picked}")
+            what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Good News or -40% Bad News", -80, 300, 50, 5, key=f"wi_sl_{picked}")
+            sim_price = row["Price"] * (1 + what_if_pct / 100)
+            w3.metric("Future Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"Profit / Loss: ${(sim_price - row['Price']) * shares_held:+,.2f}")
+
+        with tab_trades:
+            st.subheader("💼 Log a Quick Day-Trade (Saved in URL)")
+            t_col1, t_col2, t_col3, t_col4, t_col5 = st.columns([1.2, 1, 1, 1, 1])
+            t_sym = t_col1.selectbox("Ticker", st.session_state.syms, index=st.session_state.syms.index(picked) if picked in st.session_state.syms else 0)
+            def_px = float(price_map.get(t_sym, row["Price"]))
+            t_sh = t_col2.number_input("Shares", min_value=1, value=max(1, rec_shares), step=10, key=f"tr_sh_{t_sym}")
+            t_ent = t_col3.number_input("Entry ($)", min_value=0.01, value=def_px, step=0.05, format="%.2f", key=f"tr_ent_{t_sym}")
+            t_stp = t_col4.number_input("Stop ($)", min_value=0.01, value=float(max(0.01, def_px * 0.92)), step=0.05, format="%.2f", key=f"tr_stp_{t_sym}")
+            if t_col5.button("Save Trade", use_container_width=True):
+                st.session_state.trades.append({"Symbol": t_sym, "Shares": int(t_sh), "Entry": float(t_ent), "Stop": float(t_stp)})
+                save_trades(st.session_state.trades)
+                st.rerun()
+
+            if st.session_state.trades:
+                t_rows = []
+                tot_pnl = 0.0
+                for tr_item in st.session_state.trades:
+                    s_name = tr_item["Symbol"]
+                    cur_p = price_map.get(s_name, tr_item["Entry"])
+                    pnl_d = (cur_p - tr_item["Entry"]) * tr_item["Shares"]
+                    pnl_p = ((cur_p / tr_item["Entry"]) - 1) * 100
+                    to_stop = ((cur_p / tr_item["Stop"]) - 1) * 100
+                    tot_pnl += pnl_d
+                    t_rows.append({"Symbol": s_name, "Shares": tr_item["Shares"], "Entry": tr_item["Entry"], "Live Price": cur_p, "Stop-Loss": tr_item["Stop"], "Distance to Stop": to_stop, "Open P&L ($)": pnl_d, "Open P&L (%)": pnl_p})
+                t_df = pd.DataFrame(t_rows)
+                st.metric("Total Open Unrealized P&L", f"${tot_pnl:+,.2f}")
+                st.dataframe(t_df.style.format({"Entry": "${:.2f}", "Live Price": "${:.2f}", "Stop-Loss": "${:.2f}", "Distance to Stop": "{:+.1f}%", "Open P&L ($)": "${:+,.2f}", "Open P&L (%)": "{:+.2f}%"}), use_container_width=True, hide_index=True)
+                if st.button("Clear All Open Trades"):
+                    st.session_state.trades = []
+                    save_trades([])
+                    st.rerun()
+            else:
+                st.info("No day-trades logged yet. Add a trade above to see live P&L and draw Entry/Stop lines onto your chart.")
+
 wait_sec = refresh_map[refresh_opt]
 if wait_sec > 0:
-time.sleep(wait_sec)
-st.rerun()
+    time.sleep(wait_sec)
+    st.rerun()
