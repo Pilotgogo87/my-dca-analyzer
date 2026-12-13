@@ -382,10 +382,11 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
             st.rerun()
 
         movers = {"AUID", "AMBR", "SPWR", "BURU", "SLNH", "ONDS", "EOSE", "SOUN", "MULN", "FFIE", "PLUG", "FCEL", "LCID", "RIVN", "MARA", "RIOT", "BITF", "CLSK"}
-        for scr in ["day_gainers", "most_actives", "small_cap_gainers"]:
+             for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
             try:
-                u = "https://yahoo.com" + scr + "&count=40"
-                req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+                host = "query1.finance." + "yahoo.com"
+                path = "/v1/finance/screener/predefined/saved?formatted=false&scrIds=" + scr + "&count=50"
+                req = urllib.request.Request("https://" + host + path, headers={"User-Agent": "Mozilla/5.0"})
                 js = pd.io.json.loads(urllib.request.urlopen(req, timeout=5).read().decode("utf-8"))
                 for q in js.get("finance", {}).get("result", [{}])[0].get("quotes", []):
                     s_code = q.get("symbol", "")
@@ -393,6 +394,7 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                         movers.add(s_code)
             except Exception:
                 pass
+
         if custom_scan:
             movers.update([x.strip() for x in custom_scan.split(",") if x.strip()])
 
