@@ -191,7 +191,7 @@ else:
         on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=480
     )
 
-        idx = grid.selection.rows[0] if grid.selection.rows else 0
+    idx = grid.selection.rows[0] if grid.selection.rows else 0
 
     row = board.iloc[idx]
 
