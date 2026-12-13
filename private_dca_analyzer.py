@@ -669,10 +669,17 @@ else:
             bb_low = float(c.rolling(20).mean().iloc[-1] - 2 * c.rolling(20).std().iloc[-1])
             vol = float(df_s["Volume"].iloc[-1] / df_s["Volume"].rolling(20).mean().iloc[-1])
 
-            score = sum([rsi_1d < 40, macd_bull, live_px <= bb_low * 1.02, vol > 1.5, live_px > float(c.rolling(200).mean().iloc[-1])])
-            if score >= 4:
+            short_v = short_map.get(sym, 0.0)
+            pts_rsi = 25 if rsi_1d < 35 else (15 if rsi_1d < 45 else 0)
+            pts_short = 25 if short_v >= 20.0 else (15 if short_v >= 12.0 else 0)
+            pts_vol = 20 if vol >= 2.0 else (10 if vol >= 1.3 else 0)
+            pts_trend = (10 if vwap_tag == "Above" else 0) + (5 if live_px > float(c.rolling(200).mean().iloc[-1]) else 0)
+            pts_mom = (10 if macd_bull else 0) + (5 if live_px <= bb_low * 1.02 else 0)
+            score = pts_rsi + pts_short + pts_vol + pts_trend + pts_mom
+
+            if score >= 75:
                 signal = "STRONG BUY"
-            elif score == 3:
+            elif score >= 55:
                 signal = "BUY"
             elif rsi_1d > 75:
                 signal = "SELL"
@@ -682,18 +689,11 @@ else:
                 signal = "HOLD"
 
             rows.append({
-                "Symbol": sym,
-                "Price": live_px,
-                "Chg%": chg_pct,
-                "vs SPY": vs_spy,
-                "1D RSI": rsi_1d,
-                "1H RSI": rsi_1h,
-                "VWAP": vwap_tag,
-                "Vol": vol,
-                "Score": score,
-                "Setup": f"{score}/5 ★",
-                "Signal": signal
+                "Symbol": sym, "Price": live_px, "Chg%": chg_pct, "vs SPY": vs_spy,
+                "1D RSI": rsi_1d, "1H RSI": rsi_1h, "VWAP": vwap_tag, "Vol": vol,
+                "Short %": short_v, "Score": score, "Confluence": f"{score}/100", "Signal": signal
             })
+
         except Exception:
             continue
 
@@ -729,7 +729,8 @@ else:
         st.divider()
         ins_df, catalysts, risks, upside, tgt, short_str, earn_dt = fetch_intel(picked)
         final_sig = row["Signal"]
-        sig_reason = f"Technical Score {row['Setup']} | 1D RSI {row['1D RSI']:.1f} | VWAP {row['VWAP']}"
+        sig_reason = f"Confluence {row['Confluence']} | 1D RSI {row['1D RSI']:.1f} | Short {row['Short %']:.1f}% | VWAP {row['VWAP']}"
+
         if risks and not catalysts:
             final_sig = f"🚨 NEWS SELL / CAUTION ({row['Signal']})"
             sig_reason = "Negative headline / risk flag detected — check Red Flags below before holding!"
