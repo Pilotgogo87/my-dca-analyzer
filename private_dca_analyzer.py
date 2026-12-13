@@ -502,36 +502,40 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
             cur_u = float(oh["Close"].iloc[-1])
             otp = (oh["High"] + oh["Low"] + oh["Close"]) / 3
             ovwap = float(((otp * oh["Volume"]).groupby(oh.index.date).cumsum() / oh["Volume"].groupby(oh.index.date).cumsum()).iloc[-1])
-orsi = float(calc_rsi(oh["Close"]).iloc[-1])
-d_vw = ((cur_u / ovwap) - 1) * 100
-om1, om2, om3 = st.columns(3)
-om1.metric(f"{o_sym} Live Price", f"${cur_u:.2f}", f"{d_vw:+.2f}% vs VWAP")
-om2.metric("Intraday VWAP", f"${ovwap:.2f}")
-om3.metric(f"{o_tf} RSI", f"{orsi:.1f}")
-if orsi <= 32 and cur_u < ovwap:
-st.success(f"🟢 CALL REVERSAL SETUP: {o_sym} is oversold ({o_tf} RSI {orsi:.1f}) and {d_vw:.2f}% below VWAP — watch for a bounce toward ${ovwap:.2f}!")
-r_side = "calls"
-elif orsi >= 68 and cur_u > ovwap:
-st.error(f"🔴 PUT REVERSAL SETUP: {o_sym} is overbought ({o_tf} RSI {orsi:.1f}) and {d_vw:+.2f}% above VWAP — watch for a pullback toward ${ovwap:.2f}!")
-r_side = "puts"
-else:
-st.info(f"⚪ NO EXTREME REVERSAL YET: {o_sym} RSI is {orsi:.1f} ({d_vw:+.2f}% vs VWAP). Wait for RSI < 32 (Calls) or > 68 (Puts).")
-r_side = "calls" if cur_u <= ovwap else "puts"
-try:
-tko = yf.Ticker(o_sym)
-exps = tko.options or []
-if exps:
-n_exp = exps[0]
-ch = tko.option_chain(n_exp)
-cdf = ch.calls if r_side == "calls" else ch.puts
-cheap = cdf[(cdf["lastPrice"] > 0.05) & (cdf["lastPrice"] <= max_op)].copy()
-cheap = cheap[cheap["strike"] >= cur_u * 0.99].head(6) if r_side == "calls" else cheap[cheap["strike"] <= cur_u * 1.01].tail(6)
-if not cheap.empty:
-scols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "impliedVolatility"] if c in cheap.columns]
-st.write(f"Nearest Cheap {r_side.upper()} (Expiry: {n_exp}):")
-st.dataframe(cheap[scols], use_container_width=True, hide_index=True)
-except Exception:
-st.caption("Live option chain unavailable right now.")
+            orsi = float(calc_rsi(oh["Close"]).iloc[-1])
+            d_vw = ((cur_u / ovwap) - 1) * 100
+
+            om1, om2, om3 = st.columns(3)
+            om1.metric(f"{o_sym} Live Price", f"${cur_u:.2f}", f"{d_vw:+.2f}% vs VWAP")
+            om2.metric("Intraday VWAP", f"${ovwap:.2f}")
+            om3.metric(f"{o_tf} RSI", f"{orsi:.1f}")
+
+            if orsi <= 32 and cur_u < ovwap:
+                st.success(f"🟢 **CALL REVERSAL SETUP:** {o_sym} is oversold ({o_tf} RSI {orsi:.1f}) and {d_vw:.2f}% below VWAP — watch for a bounce toward ${ovwap:.2f}!")
+                r_side = "calls"
+            elif orsi >= 68 and cur_u > ovwap:
+                st.error(f"🔴 **PUT REVERSAL SETUP:** {o_sym} is overbought ({o_tf} RSI {orsi:.1f}) and {d_vw:+.2f}% above VWAP — watch for a pullback toward ${ovwap:.2f}!")
+                r_side = "puts"
+            else:
+                st.info(f"⚪ **NO EXTREME REVERSAL YET:** {o_sym} RSI is {orsi:.1f} ({d_vw:+.2f}% vs VWAP). Wait for RSI < 32 (Calls) or > 68 (Puts).")
+                r_side = "calls" if cur_u <= ovwap else "puts"
+
+            try:
+                tko = yf.Ticker(o_sym)
+                exps = tko.options or []
+                if exps:
+                    n_exp = exps[0]
+                    ch = tko.option_chain(n_exp)
+                    cdf = ch.calls if r_side == "calls" else ch.puts
+                    cheap = cdf[(cdf["lastPrice"] > 0.05) & (cdf["lastPrice"] <= max_op)].copy()
+                    cheap = cheap[cheap["strike"] >= cur_u * 0.99].head(6) if r_side == "calls" else cheap[cheap["strike"] <= cur_u * 1.01].tail(6)
+                    if not cheap.empty:
+                        scols = [c for c in ["contractSymbol", "strike", "bid", "ask", "lastPrice", "volume", "impliedVolatility"] if c in cheap.columns]
+                        st.write(f"**Nearest Cheap {r_side.upper()} (Expiry: {n_exp}):**")
+                        st.dataframe(cheap[scols], use_container_width=True, hide_index=True)
+            except Exception:
+                st.caption("Live option chain unavailable right now.")
+
 else:
     add_s = st.sidebar.text_input("Add Ticker", placeholder="e.g. BURU").upper().strip()
     if st.sidebar.button("Add", use_container_width=True) and add_s:
