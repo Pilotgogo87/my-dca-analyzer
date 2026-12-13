@@ -139,6 +139,41 @@ def fetch_live_quotes(tickers_tuple):
     except Exception:
         pass
     return quotes
+@st.cache_data(ttl=600)
+def fetch_option_quote(ticker, exp_str, strike, opt_type="call"):
+    try:
+        tk = yf.Ticker(ticker)
+        exps = tk.options or []
+        if not exps:
+            return None
+        target_dt = pd.to_datetime(exp_str)
+        best_exp = min(exps, key=lambda d: abs((pd.to_datetime(d) - target_dt).days))
+        if abs((pd.to_datetime(best_exp) - target_dt).days) > 10:
+            return None
+        chain = tk.option_chain(best_exp)
+        df_opt = chain.calls if opt_type.lower() == "call" else chain.puts
+        row_o = df_opt[abs(df_opt["strike"] - float(strike)) < 0.05]
+        if row_o.empty:
+            return None
+        r = row_o.iloc[0]
+        bid, ask, last = float(r.get("bid") or 0), float(r.get("ask") or 0), float(r.get("lastPrice") or 0)
+        mark = (bid + ask) / 2 if (bid > 0 and ask > 0) else last
+        return mark if mark > 0 else None
+    except Exception:
+        return None
+
+def parse_ibkr_option(inst_name):
+    parts = inst_name.split()
+    if len(parts) >= 4:
+        raw_tkr = "".join([ch for ch in parts[0] if ch.isalpha()])
+        exp_txt = parts[1].replace("'", " 20")
+        try:
+            strike_val = float(parts[2])
+            cp = parts[3].lower()
+            return raw_tkr, exp_txt, strike_val, cp
+        except Exception:
+            pass
+    return None, None, None, None
 
 @st.cache_data(ttl=600)
 def fetch_intel(sym):
@@ -266,11 +301,16 @@ if nav_page == "💼 My Real Portfolio (IBKR)":
         avg_p = float(r.get("Avg_Price") or 0)
         man_p = float(r.get("Manual_Last") or 0)
         mult = 100.0 if ptype == "Option" else 1.0
-
         if ptype == "Stock" and tkr in live_q:
             last_p, chg_p = live_q[tkr]
+        elif ptype == "Option":
+            u_tkr, exp_s, strk, cp = parse_ibkr_option(inst)
+            live_opt = fetch_option_quote(u_tkr, exp_s, strk, cp) if u_tkr else None
+            last_p = live_opt if live_opt is not None else man_p
+            chg_p = 0.0
         else:
             last_p, chg_p = man_p, 0.0
+
 
         cost_basis = qty * avg_p * mult
         mkt_val = qty * last_p * mult
