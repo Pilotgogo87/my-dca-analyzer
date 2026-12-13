@@ -168,7 +168,7 @@ else:
 
     st.divider()
     ins_df, catalysts, risks, upside, tgt, short_str, earn_dt = fetch_intel(picked)
-         tf = st.radio("Chart Timeframe", ["1D (1 Year)", "1H (1 Month)", "15m (5 Days)"], horizontal=True)
+    tf = st.radio("Chart Timeframe", ["1D (1 Year)", "1H (1 Month)", "15m (5 Days)"], horizontal=True)
     if tf.startswith("15m"):
         h = yf.Ticker(picked).history(period="5d", interval="15m", prepost=include_prepost)
     elif tf.startswith("1H"):
