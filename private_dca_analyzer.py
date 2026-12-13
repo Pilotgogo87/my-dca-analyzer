@@ -268,4 +268,3 @@ else:
 
 st.sidebar.markdown("---")
 st.sidebar.caption(f"Tracking {len(st.session_state.watchlist)} tickers")
-
