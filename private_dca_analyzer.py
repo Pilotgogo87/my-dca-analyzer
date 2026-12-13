@@ -95,7 +95,7 @@ def calc_rsi(series, period=14):
     gain = d.clip(lower=0).ewm(alpha=1 / period, adjust=False).mean()
     loss = (-d.clip(upper=0)).ewm(alpha=1 / period, adjust=False).mean()
     return 100 - (100 / (1 + gain / loss))
-  FH_KEY = st.secrets.get("FINNHUB_KEY", "")
+FH_KEY = st.secrets.get("FINNHUB_KEY", "")
 
 @st.cache_data(ttl=20)
 def fh_quote(sym):
