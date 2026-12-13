@@ -430,7 +430,7 @@ else:
         st.warning("No stock data loaded. Click Reset Watchlist in the sidebar.")
     else:
                 full_board = pd.DataFrame(rows)
-        flt = st.radio("Filter Stocks", ["All Stocks", "BUY Signals", "SELL / TRIM Signals", "Volume Spikes (>1.5x)", "Beating SPY"], horizontal=True)
+            flt = st.radio("Filter Stocks", ["All Stocks", "BUY Signals", "SELL / TRIM Signals", "Volume Spikes (>1.5x)", "Beating SPY"], horizontal=True)
         if flt == "BUY Signals":
             board = full_board[full_board["Signal"].isin(["BUY", "STRONG BUY"])].reset_index(drop=True)
         elif flt == "SELL / TRIM Signals":
@@ -471,7 +471,7 @@ else:
         else:
             st.info(f"### {picked} — ACTION: {final_sig}\n{sig_reason}")
 
-        tab_chart, tab_whatif, tab_trades = st.tabs([f"📊 {picked} Chart & Breaking News", f"🔮 What-If & Position Risk Calculator", f"💼 Quick Day-Trade Log ({len(st.session_state.trades)})"])
+        tab_chart, tab_whatif, tab_trades = st.tabs([f"📊 {picked} Chart & Breaking News", "🔮 What-If & Position Risk Calculator", f"💼 Quick Day-Trade Log ({len(st.session_state.trades)})"])
         with tab_chart:
             tf = st.radio("Chart Timeframe", ["5m", "15m", "30m", "1H", "4H", "1D"], index=5, horizontal=True)
             if tf == "5m":
