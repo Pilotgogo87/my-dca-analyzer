@@ -1,43 +1,63 @@
-import time, streamlit as st, yfinance as yf, pandas as pd, plotly.graph_objects as go
+import time
 import urllib.request
 import xml.etree.ElementTree as ET
+import streamlit as st
+import yfinance as yf
+import pandas as pd
+import plotly.graph_objects as go
 
 st.set_page_config(page_title="Daily Trading Terminal", layout="wide")
-TICKERS = ["SLNH", "NVDA", "NFLX", "AAPL", "MSFT", "TSLA", "AMZN", "META", "GOOGL", "ONDS", "EOSE", "ADBE", "AVGO", "CRM", "PEP", "INTC", "ORCL", "COIN", "SPY", "QQQ"]
+
+TICKERS = [
+    "SLNH", "NVDA", "NFLX", "AAPL", "MSFT", "TSLA", "AMZN", "META", "GOOGL",
+    "ONDS", "EOSE", "ADBE", "AVGO", "CRM", "PEP", "INTC", "ORCL", "COIN",
+    "SPY", "QQQ"
+]
+
 saved = st.query_params.get("syms", "")
-if "syms" not in st.session_state: st.session_state.syms = [x for x in saved.split(",") if x] or TICKERS.copy()
-add_s = st.sidebar.text_input("Add Symbol", placeholder="e.g. PLTR").upper().strip()
-if st.sidebar.button("Add") and add_s and add_s not in st.session_state.syms: st.session_state.syms.append(add_s); st.query_params["syms"] = ",".join(st.session_state.syms); st.rerun()
-if st.sidebar.button("Reset"): st.session_state.syms = TICKERS.copy(); st.query_params["syms"] = ",".join(TICKERS); st.rerun()
+if "syms" not in st.session_state:
+    st.session_state.syms = [x for x in saved.split(",") if x] or TICKERS.copy()
+
+st.sidebar.title("📈 Daily Trading Terminal")
+add_s = st.sidebar.text_input("Add Symbol", placeholder="e.g. BURU").upper().strip()
+
+if st.sidebar.button("Add") and add_s:
+    if add_s not in st.session_state.syms:
+        st.session_state.syms.append(add_s)
+        st.query_params["syms"] = ",".join(st.session_state.syms)
+        st.rerun()
+
+if st.sidebar.button("Reset"):
+    st.session_state.syms = TICKERS.copy()
+    st.query_params["syms"] = ",".join(TICKERS)
+    st.rerun()
+
+live_refresh = st.sidebar.checkbox("Live 5m Refresh")
+
 @st.cache_data(ttl=300)
 def scan_daily(syms):
-    raw = yf.download(syms, period="1y", group_by="ticker", auto_adjust=True, progress=False)
-    return raw
-raw_data = scan_daily(st.session_state.syms)
-rows = []
-for sym in st.session_state.syms:
-    df_s = raw_data[sym].dropna() if isinstance(raw_data.columns, pd.MultiIndex) else raw_data.dropna()
-    if len(df_s) > 25:
-        d = df_s["Close"].diff()
-        rsi = (100 - (100 / (1 + d.clip(lower=0).ewm(alpha=1/14, adjust=False).mean() / (-d.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()))).iloc[-1]
-        zone = "3X Buy" if rsi < 35 else ("2X Buy" if rsi < 45 else ("Trim" if rsi > 70 else "Hold"))
-        rows.append({"Symbol": sym, "Price": float(df_s["Close"].iloc[-1]), "Chg%": float((df_s["Close"].iloc[-1]/df_s["Close"].iloc[-2]-1)*100), "RSI": float(rsi), "Vol": float(df_s["Volume"].iloc[-1]/df_s["Volume"].rolling(20).mean().iloc[-1]), "Zone": zone})
-
-board = pd.DataFrame(rows)
-grid = st.dataframe(board.style.format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "RSI": "{:.1f}", "Vol": "{:.1f}x"}), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True)
-idx = grid.selection.rows[0] if grid.selection.rows else 0
-picked = board.iloc[idx]["Symbol"]
-row = board.iloc[idx]
+    if not syms:
+        return pd.DataFrame()
+    return yf.download(syms, period="1y", group_by="ticker", auto_adjust=True, progress=False)
 
 @st.cache_data(ttl=900)
 def fetch_intel(sym):
     tk = yf.Ticker(sym)
-    ins = tk.insider_transactions.head(8) if tk.insider_transactions is not None else pd.DataFrame()
-    raw_titles = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:8]]
-    try:        
-        url = f"https://google.com{sym}+stock&hl=en-US&gl=US&ceid=US:en"
+    try:
+        ins = tk.insider_transactions.head(8) if tk.insider_transactions is not None else pd.DataFrame()
+    except Exception:
+        ins = pd.DataFrame()
 
-        xml_data = urllib.request.urlopen(url, timeout=5).read()
+    raw_titles = []
+    try:
+        raw_titles = [n.get("content", {}).get("title") or n.get("title", "") for n in (tk.news or [])[:8]]
+    except Exception:
+        pass
+
+    try:
+        rss_host = "https://google.com"
+        rss_path = f"/rss/search?q={sym}+stock&hl=en-US&gl=US&ceid=US:en"
+        xml_data = urllib.request.urlopen(rss_host + rss_path, timeout=5).read()
         root = ET.fromstring(xml_data)
         for item in root.findall(".//item/title")[:8]:
             if item.text:
@@ -48,6 +68,7 @@ def fetch_intel(sym):
     seen, catalysts, risks, neutral = set(), [], [], []
     bull_words = ["guidance", "contract", "order", "acquisition", "beat", "surge", "launch", "partnership", "upgrade", "growth", "100m", "million"]
     bear_words = ["offering", "dilution", "reverse split", "delisting", "miss", "drop", "lawsuit", "debt", "downgrade", "warning", "loss"]
+
     for t in raw_titles:
         clean = t.strip()
         if not clean or clean in seen:
@@ -60,76 +81,167 @@ def fetch_intel(sym):
             catalysts.append(f"🟢 {clean}")
         else:
             neutral.append(f"⚪ {clean}")
-    info = tk.info or {}
-    cur, tgt = info.get("currentPrice"), info.get("targetMeanPrice")
-    upside = f"{((tgt / cur) - 1) * 100:+.1f}%" if cur and tgt else "N/A"
-    return ins, catalysts, risks, neutral, upside, tgt
 
-st.divider()
-ins_df, catalysts, risks, neutral, upside, tgt = fetch_intel(picked)
+    try:
+        info = tk.info or {}
+        cur = info.get("currentPrice")
+        tgt = info.get("targetMeanPrice")
+        upside = f"{((tgt / cur) - 1) * 100:+.1f}%" if cur and tgt else "N/A"
+        sf = info.get("shortPercentOfFloat")
+        short_str = f"{sf * 100:.1f}%" if sf else "N/A"
+    except Exception:
+        tgt = None
+        upside = "N/A"
+        short_str = "N/A"
 
-h = yf.Ticker(picked).history(period="1y")
+    try:
+        cal = tk.calendar
+        earn_dt = str(cal.get("Earnings Date", ["N/A"])[0])[:10] if isinstance(cal, dict) else "N/A"
+    except Exception:
+        earn_dt = "N/A"
 
-if not h.empty:
-    tr = pd.concat([
-        h["High"] - h["Low"],
-        (h["High"] - h["Close"].shift()).abs(),
-        (h["Low"] - h["Close"].shift()).abs()
-    ], axis=1).max(axis=1)
-    atr = float(tr.rolling(14).mean().iloc[-1])
+    return ins, catalysts, risks, neutral, upside, tgt, short_str, earn_dt
 
-    m1, m2, m3, m4 = st.columns(4)
-    m1.metric("Selected Stock", picked, f"${row['Price']:.2f} ({row['Chg%']:+.2f}%)")
-    m2.metric("Signal Zone", row["Zone"], f"RSI: {row['RSI']:.1f}")
-    m3.metric("14D ATR (Volatility)", f"${atr:.2f}", f"Rel Vol: {row['Vol']:.1f}x")
-    m4.metric("1Y Expected Growth", upside, f"Target: ${tgt}" if tgt else "No target")
+st.title("My Daily Trading Watchlist")
+raw_data = scan_daily(st.session_state.syms)
 
-    dh = h["Close"].diff()
-    rs_s = 100 - (100 / (1 + dh.clip(lower=0).ewm(alpha=1/14, adjust=False).mean() / (-dh.clip(upper=0)).ewm(alpha=1/14, adjust=False).mean()))
-    fig = go.Figure([
-        go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price"),
-        go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.5)),
-        go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.5)),
-        go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#EF4444", width=1.5))
-    ])
-    for dt in rs_s[rs_s < 35].index:
-        fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.15, line_width=0)
-    for dt in rs_s[rs_s > 70].index:
-        fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.15, line_width=0)
-    fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
-    st.plotly_chart(fig, use_container_width=True)
+rows = []
+for sym in st.session_state.syms:
+    try:
+        if isinstance(raw_data.columns, pd.MultiIndex):
+            if sym not in raw_data.columns.get_level_values(0):
+                continue
+            df_s = raw_data[sym].dropna()
+        else:
+            df_s = raw_data.dropna()
+
+        if len(df_s) > 35:
+            c = df_s["Close"]
+            d = c.diff()
+            gain = d.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+            loss = (-d.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+            rsi = float((100 - (100 / (1 + gain / loss))).iloc[-1])
+
+            macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
+            macd_bull = bool(macd.iloc[-1] > macd.ewm(span=9, adjust=False).mean().iloc[-1])
+            bb_low = float(c.rolling(20).mean().iloc[-1] - 2 * c.rolling(20).std().iloc[-1])
+            vol = float(df_s["Volume"].iloc[-1] / df_s["Volume"].rolling(20).mean().iloc[-1])
+
+            score = sum([
+                rsi < 40,
+                macd_bull,
+                float(c.iloc[-1]) <= bb_low * 1.02,
+                vol > 1.5,
+                float(c.iloc[-1]) > float(c.rolling(200).mean().iloc[-1])
+            ])
+            zone = "4X Strong Buy" if score >= 4 else ("3X Buy" if score == 3 else ("Trim" if rsi > 70 else "Hold"))
+
+            rows.append({
+                "Symbol": sym,
+                "Price": float(c.iloc[-1]),
+                "Chg%": float((c.iloc[-1] / c.iloc[-2] - 1) * 100),
+                "RSI": rsi,
+                "Vol": vol,
+                "Setup": f"{score}/5 ★",
+                "Zone": zone
+            })
+    except Exception:
+        continue
+
+if not rows:
+    st.warning("No stock data loaded. Click Reset in the sidebar.")
+else:
+    board = pd.DataFrame(rows)
+    palette = {
+        "4X Strong Buy": "background-color: #8B5CF6; color: white",
+        "3X Buy": "background-color: #22C55E; color: white",
+        "Hold": "background-color: #374151; color: white",
+        "Trim": "background-color: #EF4444; color: white"
+    }
+
+    grid = st.dataframe(
+        board.style
+        .map(lambda v: palette.get(v, ""), subset=["Zone"])
+        .format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "RSI": "{:.1f}", "Vol": "{:.1f}x"}),
+        on_select="rerun",
+        selection_mode="single-row",
+        use_container_width=True,
+        hide_index=True,
+        height=480
+    )
+
+    idx = grid.selection.rows[0] if grid.selection.rows else 0
+    picked = board.iloc[idx]["Symbol"]
+    row = board.iloc[idx]
+
+    st.divider()
+    ins_df, catalysts, risks, neutral, upside, tgt, short_str, earn_dt = fetch_intel(picked)
+    h = yf.Ticker(picked).history(period="1y")
+
+    if not h.empty:
+        tr = pd.concat([
+            h["High"] - h["Low"],
+            (h["High"] - h["Close"].shift()).abs(),
+            (h["Low"] - h["Close"].shift()).abs()
+        ], axis=1).max(axis=1)
+        atr = float(tr.rolling(14).mean().iloc[-1])
+
+        stop_px = max(0.01, row["Price"] - 1.5 * atr)
+        target_px = row["Price"] + 3.0 * atr
+
+        m1, m2, m3, m4, m5 = st.columns(5)
+        m1.metric("Selected / Setup", f"{picked} ({row['Setup']})", f"${row['Price']:.2f} ({row['Chg%']:+.2f}%)")
+        m2.metric("Stop-Loss (-1.5 ATR)", f"${stop_px:.2f}", f"ATR: ${atr:.2f}")
+        m3.metric("Target (+3.0 ATR)", f"${target_px:.2f}", "1:2 Risk/Reward")
+        m4.metric("Short Float / Earnings", short_str, f"Next Earn: {earn_dt}")
+        m5.metric("1Y Analyst Target", upside, f"Target: ${tgt}" if tgt else "No target")
+
+        dh = h["Close"].diff()
+        g_s = dh.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
+        l_s = (-dh.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+        rs_s = 100 - (100 / (1 + g_s / l_s))
+
+        fig = go.Figure([
+            go.Candlestick(x=h.index, open=h["Open"], high=h["High"], low=h["Low"], close=h["Close"], name="Price"),
+            go.Scatter(x=h.index, y=h["Close"].rolling(20).mean(), name="SMA 20", line=dict(color="#F59E0B", width=1.5)),
+            go.Scatter(x=h.index, y=h["Close"].rolling(50).mean(), name="SMA 50", line=dict(color="#10B981", width=1.5)),
+            go.Scatter(x=h.index, y=h["Close"].rolling(200).mean(), name="SMA 200", line=dict(color="#EF4444", width=1.5))
+        ])
+        for dt in rs_s[rs_s < 35].index:
+            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#22C55E", opacity=0.15, line_width=0)
+        for dt in rs_s[rs_s > 70].index:
+            fig.add_vrect(x0=dt, x1=dt + pd.Timedelta(days=1), fillcolor="#EF4444", opacity=0.15, line_width=0)
+        fig.update_layout(height=450, xaxis_rangeslider_visible=False, margin=dict(l=0, r=0, t=20, b=0))
+        st.plotly_chart(fig, use_container_width=True)
 
     st.subheader(f"🔮 What-If Scenario Simulator: {picked}")
-w1, w2, w3 = st.columns(3)
-shares_held = w1.number_input("Your Shares", min_value=0, value=1000, step=100)
-what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Guidance or -40% Dilution", -80, 300, 50, 5)
-sim_price = row["Price"] * (1 + what_if_pct / 100)
-sim_pnl = (sim_price - row["Price"]) * shares_held
-w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${sim_pnl:+,.2f}")
+    w1, w2, w3 = st.columns(3)
+    shares_held = w1.number_input("Your Shares", min_value=0, value=1000, step=100)
+    what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Guidance or -40% Dilution", -80, 300, 50, 5)
+    sim_price = row["Price"] * (1 + what_if_pct / 100)
+    sim_pnl = (sim_price - row["Price"]) * shares_held
+    w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${sim_pnl:+,.2f}")
 
-c1, c2, c3 = st.columns(3)
-with c1:
-    st.subheader("🟢 Bullish Catalysts")
-    for x in catalysts[:5]:
-        st.write(x)
-    if not catalysts:
-        st.caption("No recent catalyst headlines.")
-with c2:
-    st.subheader("🔴 Risks & Red Flags")
-    for x in risks[:5]:
-        st.write(x)
-    if not risks:
-        st.caption("No dilution/risk flags detected.")
-with c3:
-    st.subheader("Insider Transactions")
-    if not ins_df.empty:
-        st.dataframe(ins_df, use_container_width=True, hide_index=True)
-    else:
-        st.caption("No recent insider filings.")
+    c1, c2, c3 = st.columns(3)
+    with c1:
+        st.subheader("🟢 Bullish Catalysts")
+        for x in catalysts[:5]:
+            st.write(x)
+        if not catalysts:
+            st.caption("No recent catalyst headlines.")
+    with c2:
+        st.subheader("🔴 Risks & Red Flags")
+        for x in risks[:5]:
+            st.write(x)
+        if not risks:
+            st.caption("No dilution/risk flags detected.")
+    with c3:
+        st.subheader("Insider Transactions")
+        if not ins_df.empty:
+            st.dataframe(ins_df, use_container_width=True, hide_index=True)
+        else:
+            st.caption("No recent insider filings.")
 
-live_refresh = st.sidebar.checkbox("Live 5m Refresh")
 if live_refresh:
     time.sleep(300)
     st.rerun()
-
-
