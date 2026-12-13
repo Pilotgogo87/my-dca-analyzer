@@ -258,14 +258,24 @@ else:
         fig.update_yaxes(title_text="Price ($)", row=1, col=1)
         fig.update_yaxes(title_text="Volume", row=2, col=1)
         st.plotly_chart(fig, use_container_width=True)
+    st.subheader(f"🎯 Position Sizer & What-If Simulator: {picked}")
+    p1, p2, p3, p4 = st.columns(4)
+    acct_size = p1.number_input("Trading Account ($)", min_value=100, value=10000, step=500)
+    risk_pct = p2.number_input("Max Risk per Trade (%)", min_value=0.25, max_value=10.0, value=1.0, step=0.25)
+    risk_dollars = acct_size * (risk_pct / 100)
+    risk_per_share = max(0.01, row["Price"] - stop_px)
+    rec_shares = int(risk_dollars // risk_per_share)
+    pos_cost = rec_shares * row["Price"]
+    p3.metric("Recommended Position", f"{rec_shares:,} Shares", f"Cost: ${pos_cost:,.2f}")
+    p4.metric("Max Loss at Stop", f"-${rec_shares * risk_per_share:,.2f}", f"Stop: ${stop_px:.2f}")
 
-    st.subheader(f"🔮 What-If Scenario Simulator: {picked}")
     w1, w2, w3 = st.columns(3)
-    shares_held = w1.number_input("Your Shares", min_value=0, value=1000, step=100)
-    what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Guidance or -40% Dilution", -80, 300, 50, 5)
+    shares_held = w1.number_input("What-If Shares", min_value=0, value=max(1, rec_shares), step=10)
+    what_if_pct = w2.slider("What-If Move (%) — e.g. +100% Catalyst or -40% Drop", -80, 300, 50, 5)
     sim_price = row["Price"] * (1 + what_if_pct / 100)
     sim_pnl = (sim_price - row["Price"]) * shares_held
     w3.metric("Simulated Price", f"${sim_price:.2f} ({what_if_pct:+d}%)", f"P&L Impact: ${sim_pnl:+,.2f}")
+
 
     c1, c2, c3 = st.columns(3)
     with c1:
