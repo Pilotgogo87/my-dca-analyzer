@@ -95,7 +95,7 @@ def calc_rsi(series, period=14):
     gain = d.clip(lower=0).ewm(alpha=1 / period, adjust=False).mean()
     loss = (-d.clip(upper=0)).ewm(alpha=1 / period, adjust=False).mean()
     return 100 - (100 / (1 + gain / loss))
-   FH_KEY = st.secrets.get("FINNHUB_KEY", "")
+  FH_KEY = st.secrets.get("FINNHUB_KEY", "")
 
 @st.cache_data(ttl=20)
 def fh_quote(sym):
@@ -139,7 +139,7 @@ def fetch_live_quotes(tickers_tuple):
     t_list = [t for t in tickers_tuple if t]
     if not t_list:
         return quotes
-    f FH_KEY:
+    if FH_KEY:
         for t in t_list[:25]:
             q = fh_quote(t)
             if q:
@@ -238,7 +238,7 @@ def fetch_intel(sym):
 
     try:
         q = urllib.parse.quote(f"{sym} stock")
-        rss_url = "https://" + "https://google.com" + q + "&hl=en-US&gl=US&ceid=US:en"
+        rss_url = "https://google.com" + q + "&hl=en-US&gl=US&ceid=US:en"
         req = urllib.request.Request(rss_url, headers={"User-Agent": "Mozilla/5.0"})
         xml_data = urllib.request.urlopen(req, timeout=5).read()
         root = ET.fromstring(xml_data)
