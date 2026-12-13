@@ -422,7 +422,7 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                 abv = live_px >= vwap
                 avg_v = float(d_sub["Volume"].iloc[:-1].mean()) if len(d_sub) > 1 else float(d_sub["Volume"].mean())
                 r_vol = float(t_bars["Volume"].sum()) / max(1.0, avg_v)
-                               rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
+                rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
                 ema9 = float(sub["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
                 bar_vol_avg = float(sub["Volume"].iloc[-21:-1].mean()) if len(sub) > 21 else float(sub["Volume"].mean())
                 bar_spike = float(sub["Volume"].iloc[-1]) / max(1.0, bar_vol_avg)
