@@ -57,7 +57,6 @@ def fetch_intel(sym):
         ins = tk.insider_transactions.head(8) if tk.insider_transactions is not None else pd.DataFrame()
     except Exception:
         ins = pd.DataFrame()
-
     raw_items = []
     try:
         for n in (tk.news or [])[:8]:
@@ -69,11 +68,10 @@ def fetch_intel(sym):
     except Exception:
         pass
 
-       try:
-        rss_url = "https://google.com" + sym + "+stock&hl=en-US&gl=US&ceid=US:en"
+    try:
+        rss_url = "https://" + "https://google.com" + sym + "+stock&hl=en-US&gl=US&ceid=US:en"
         xml_data = urllib.request.urlopen(rss_url, timeout=5).read()
         root = ET.fromstring(xml_data)
-
         for item in root.findall(".//item")[:8]:
             t_txt = item.findtext("title") or ""
             l_txt = item.findtext("link") or ""
@@ -81,6 +79,7 @@ def fetch_intel(sym):
                 raw_items.append((t_txt, l_txt))
     except Exception:
         pass
+
 
     seen, catalysts, risks = set(), [], []
     bull_words = ["guidance", "contract", "order", "acquisition", "beat", "surge", "launch", "partnership", "upgrade", "growth", "100m", "million"]
