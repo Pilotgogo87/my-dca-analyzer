@@ -115,6 +115,33 @@ def fetch_intel(sym):
     return ins, catalysts, risks, upside, tgt, short_str, earn_dt
 
 st.title("My Daily Trading Watchlist")
+
+@st.cache_data(ttl=300)
+def get_market_pulse():
+    pulse = {}
+    for sym in ["SPY", "QQQ", "^VIX"]:
+        try:
+            hist = yf.Ticker(sym).history(period="5d")
+            if len(hist) >= 2:
+                px = float(hist["Close"].iloc[-1])
+                chg = ((px / float(hist["Close"].iloc[-2])) - 1) * 100
+                pulse[sym] = (px, chg)
+        except Exception:
+            pass
+    return pulse
+
+pulse = get_market_pulse()
+spy_chg = pulse.get("SPY", (0.0, 0.0))[1]
+mp1, mp2, mp3, mp4 = st.columns(4)
+if "SPY" in pulse:
+    mp1.metric("S&P 500 (SPY)", f"${pulse['SPY'][0]:.2f}", f"{pulse['SPY'][1]:+.2f}%")
+if "QQQ" in pulse:
+    mp2.metric("Nasdaq 100 (QQQ)", f"${pulse['QQQ'][0]:.2f}", f"{pulse['QQQ'][1]:+.2f}%")
+if "^VIX" in pulse:
+    mp3.metric("Volatility (VIX)", f"{pulse['^VIX'][0]:.2f}", f"{pulse['^VIX'][1]:+.2f}%", delta_color="inverse")
+regime = "🟢 Risk-On (Bullish)" if spy_chg > 0.25 else ("🔴 Risk-Off (Bearish)" if spy_chg < -0.25 else "⚪ Chop / Neutral")
+mp4.metric("Market Regime", regime, f"SPY Benchmark: {spy_chg:+.2f}%")
+
 raw_data, raw_1h = scan_daily(st.session_state.syms, include_prepost)
 
 rows = []
@@ -140,6 +167,8 @@ for sym in st.session_state.syms:
         except Exception:
             pass
 
+        chg_pct = ((live_px / prev_px) - 1) * 100
+        vs_spy = chg_pct - spy_chg
         macd = c.ewm(span=12, adjust=False).mean() - c.ewm(span=26, adjust=False).mean()
         macd_bull = bool(macd.iloc[-1] > macd.ewm(span=9, adjust=False).mean().iloc[-1])
         bb_low = float(c.rolling(20).mean().iloc[-1] - 2 * c.rolling(20).std().iloc[-1])
@@ -148,7 +177,7 @@ for sym in st.session_state.syms:
         score = sum([rsi_1d < 40, macd_bull, live_px <= bb_low * 1.02, vol > 1.5, live_px > float(c.rolling(200).mean().iloc[-1])])
         zone = "4X Strong Buy" if score >= 4 else ("3X Buy" if score == 3 else ("Trim" if rsi_1d > 70 else "Hold"))
 
-        rows.append({"Symbol": sym, "Price": live_px, "Chg%": ((live_px / prev_px) - 1) * 100, "1D RSI": rsi_1d, "1H RSI": rsi_1h, "Vol": vol, "Setup": f"{score}/5 ★", "Zone": zone})
+        rows.append({"Symbol": sym, "Price": live_px, "Chg%": chg_pct, "vs SPY": vs_spy, "1D RSI": rsi_1d, "1H RSI": rsi_1h, "Vol": vol, "Setup": f"{score}/5 ★", "Zone": zone})
     except Exception:
         continue
 
@@ -158,11 +187,10 @@ else:
     board = pd.DataFrame(rows)
     palette = {"4X Strong Buy": "background-color:#8B5CF6;color:white", "3X Buy": "background-color:#22C55E;color:white", "Hold": "background-color:#374151;color:white", "Trim": "background-color:#EF4444;color:white"}
     grid = st.dataframe(
-        board.style.map(lambda v: palette.get(v, ""), subset=["Zone"]).format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x"}, na_rep="—"),
+        board.style.map(lambda v: palette.get(v, ""), subset=["Zone"]).format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "vs SPY": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x"}, na_rep="—"),
         on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=480
     )
 
-    idx = grid.selection.rows[0] if grid.selection.rows else 0
     picked = board.iloc[idx]["Symbol"]
     row = board.iloc[idx]
 
