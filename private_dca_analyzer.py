@@ -719,16 +719,17 @@ else:
             pts_mom = (10 if macd_bull else 0) + (5 if live_px <= bb_low * 1.02 else 0)
             score = pts_rsi + pts_short + pts_vol + pts_trend + pts_mom
 
-            if score >= 75:
+            if score >= 65:
                 signal = "STRONG BUY"
-            elif score >= 55:
+            elif score >= 45:
                 signal = "BUY"
-            elif rsi_1d > 75:
+            elif rsi_1d >= 75 or (not pd.isna(rsi_1h) and rsi_1h >= 78):
                 signal = "SELL"
-            elif rsi_1d > 65:
+            elif rsi_1d >= 65 or (not pd.isna(rsi_1h) and rsi_1h >= 68):
                 signal = "TRIM"
             else:
                 signal = "HOLD"
+
 
             rows.append({
                 "Symbol": sym, "Price": live_px, "Chg%": chg_pct, "vs SPY": vs_spy,
@@ -763,7 +764,8 @@ else:
         display_board = board.drop(columns=["Score"])
         palette = {"STRONG BUY": "background-color:#8B5CF6;color:white;font-weight:bold", "BUY": "background-color:#22C55E;color:white;font-weight:bold", "HOLD": "background-color:#374151;color:white", "TRIM": "background-color:#F59E0B;color:black;font-weight:bold", "SELL": "background-color:#EF4444;color:white;font-weight:bold"}
         st.caption("👇 Click the checkbox on the left of any stock to inspect its chart, news alerts, and risk plan.")
-        grid = st.dataframe(display_board.style.map(lambda v: palette.get(v, ""), subset=["Signal"]).format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "vs SPY": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x"}, na_rep="—"), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=440)
+        grid = st.dataframe(display_board.style.map(lambda v: palette.get(v, ""), subset=["Signal"]).format({"Price": "${:.2f}", "Chg%": "{:+.2f}%", "vs SPY": "{:+.2f}%", "1D RSI": "{:.1f}", "1H RSI": "{:.1f}", "Vol": "{:.1f}x", "Short %": "{:.1f}%"}, na_rep="—"), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=440)
+
 
         idx = grid.selection.rows[0] if grid.selection.rows else 0
         picked = board.iloc[idx]["Symbol"]
