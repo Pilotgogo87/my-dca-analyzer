@@ -96,6 +96,28 @@ def calc_rsi(series, period=14):
     loss = (-d.clip(upper=0)).ewm(alpha=1 / period, adjust=False).mean()
     return 100 - (100 / (1 + gain / loss))
 FH_KEY = st.secrets.get("FINNHUB_KEY", "")
+TG_TOKEN = st.secrets.get("TG_TOKEN", "")
+TG_CHAT_ID = st.secrets.get("TG_CHAT_ID", "")
+
+def send_tg_alert(alert_key, msg):
+    if not TG_TOKEN or not TG_CHAT_ID:
+        return False
+    if "sent_alerts" not in st.session_state:
+        st.session_state.sent_alerts = set()
+    if alert_key in st.session_state.sent_alerts:
+        return True
+    try:
+        u = "https://" + "api.telegram.org/bot" + TG_TOKEN + "/sendMessage?chat_id=" + str(TG_CHAT_ID) + "&text=" + urllib.parse.quote(msg)
+        urllib.request.urlopen(u, timeout=4)
+        st.session_state.sent_alerts.add(alert_key)
+        return True
+    except Exception:
+        return False
+
+if TG_TOKEN and TG_CHAT_ID:
+    if st.sidebar.button("🔔 Test Telegram Alert", use_container_width=True):
+        ok = send_tg_alert(f"test_{int(time.time())}", "🚀 Daily Trading Terminal connected! Live squeeze & buy alerts are active.")
+        st.sidebar.success("Sent! Check Telegram.") if ok else st.sidebar.error("Failed — check TG_TOKEN in Secrets.")
 
 @st.cache_data(ttl=20)
 def fh_quote(sym):
@@ -522,6 +544,9 @@ elif "Momentum" in nav_page:
                     prio = 5
 
                 m_rows.append({"Prio": prio, "Symbol": s, "Live Price": live_px, "Move %": chg_p, "5m Spike": bar_spike, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Scalp Signal": act})
+                if prio in (1, 2):
+                    send_tg_alert(f"scalp_{s}_{act}", f"{act}: {s} @ ${live_px:.4f} ({chg_p:+.1f}% | 5m Spike {bar_spike:.1f}x | RSI {rsi_5:.0f})")
+
             except Exception:
                 continue
 
@@ -738,6 +763,9 @@ else:
                 "1D RSI": rsi_1d, "1H RSI": rsi_1h, "VWAP": vwap_tag, "Vol": vol,
                 "Short %": short_v, "Score": score, "Confluence": f"{score}/100", "Signal": signal
             })
+            if signal in ("STRONG BUY", "SELL"):
+                send_tg_alert(f"daily_{sym}_{signal}", f"📊 {signal}: {sym} @ ${live_px:.2f} ({chg_pct:+.1f}% | Confluence {score}/100 | 1D RSI {rsi_1d:.0f})")
+
 
         except Exception:
             continue
