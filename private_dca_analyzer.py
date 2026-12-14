@@ -482,7 +482,7 @@ elif "Momentum" in nav_page:
         day_m = yf.download(m_list, period="10d", interval="1d", group_by="ticker", auto_adjust=True, progress=False)
 
         m_rows = []
-            for s in m_list:
+        for s in m_list:
         try:
             sub = raw_m[s].dropna() if isinstance(raw_m.columns, pd.MultiIndex) else raw_m.dropna()
             d_sub = day_m[s].dropna() if isinstance(day_m.columns, pd.MultiIndex) else day_m.dropna()
