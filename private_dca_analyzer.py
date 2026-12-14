@@ -408,9 +408,17 @@ if nav_page == "💼 My Real Portfolio (IBKR)":
         hide_index=True,
         height=650
     )
-elif nav_page == "🚀 Momentum & 0DTE Scalper":
-    st.title("🚀 Live Momentum Squeeze & 0DTE Options Scalper")
-    st.caption("Scans Pre-Market, Regular Session, and After-Hours for +20% to +50% penny runners and QQQ/NVDA intraday reversals.")
+    now_et = pd.Timestamp.now(tz="America/New_York")
+    hr_min = now_et.hour * 60 + now_et.minute
+    if now_et.weekday() >= 5 or hr_min < 240 or hr_min >= 1200:
+        sess_tag = "⚪ US MARKET CLOSED (Pre-Market opens 10:00 CET / 04:00 ET)"
+    elif 240 <= hr_min < 570:
+        sess_tag = "🟡 PRE-MARKET ACTIVE (10:00–15:30 CET — Watch Thin Spreads)"
+    elif 570 <= hr_min < 960:
+        sess_tag = "🟢 REGULAR SESSION LIVE (15:30–22:00 CET — Peak Liquidity)"
+    else:
+        sess_tag = "🟠 AFTER-HOURS ACTIVE (22:00–02:00 CET)"
+    st.caption(f"{sess_tag} | Scans for +20% to +50% penny runners and 0DTE reversals.")
 
     sc1, sc2, sc3, sc4 = st.columns(4)
     min_px = sc1.number_input("Min Stock Price ($)", 0.05, 5.0, 0.20, 0.05)
@@ -426,6 +434,18 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
             st.rerun()
 
         movers = {"AUID", "AMBR", "SPWR", "BURU", "SLNH", "ONDS", "EOSE", "SOUN", "MULN", "FFIE", "PLUG", "FCEL", "LCID", "RIVN", "MARA", "RIOT", "BITF", "CLSK"}
+        if FH_KEY:
+            for cat in ["general", "merger"]:
+                try:
+                    fh_u = "https://" + "finnhub.io/api/v1/news?category=" + cat + "&token=" + FH_KEY
+                    for art in pd.io.json.loads(urllib.request.urlopen(fh_u, timeout=4).read().decode("utf-8"))[:30]:
+                        rel = str(art.get("related", ""))
+                        for tk_rel in rel.split(","):
+                            c_tk = tk_rel.strip().upper()
+                            if c_tk and c_tk.isalpha() and len(c_tk) <= 5:
+                                movers.add(c_tk)
+                except Exception:
+                    pass
         for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
             try:
                 host = "query1.finance." + "yahoo.com"
@@ -438,6 +458,9 @@ elif nav_page == "🚀 Momentum & 0DTE Scalper":
                         movers.add(s_code)
             except Exception:
                 pass
+        if custom_scan:
+            movers.update([x.strip() for x in custom_scan.split(",") if x.strip()])
+
 
         if custom_scan:
             movers.update([x.strip() for x in custom_scan.split(",") if x.strip()])
