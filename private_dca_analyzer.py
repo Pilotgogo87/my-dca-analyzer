@@ -482,7 +482,7 @@ elif "Momentum" in nav_page:
         day_m = yf.download(m_list, period="10d", interval="1d", group_by="ticker", auto_adjust=True, progress=False)
 
         m_rows = []
-        for s in m_list:
+                for s in m_list:
             try:
                 sub = raw_m[s].dropna() if isinstance(raw_m.columns, pd.MultiIndex) else raw_m.dropna()
                 d_sub = day_m[s].dropna() if isinstance(day_m.columns, pd.MultiIndex) else day_m.dropna()
@@ -522,7 +522,7 @@ elif "Momentum" in nav_page:
                     act, prio = "⚪ WATCH", 5
 
                 m_rows.append({"Prio": prio, "Symbol": s, "Live Price": live_px, "Move %": chg_p, "5m Spike": bar_spike, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Scalp Signal": act})
-         except Exception:
+            except Exception:
                 continue
 
         if not m_rows:
