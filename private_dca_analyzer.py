@@ -437,18 +437,29 @@ elif "Momentum" in nav_page:
             st.cache_data.clear()
             st.rerun()
 
-        movers = {"AUID", "AMBR", "SPWR", "BURU", "SLNH", "ONDS", "EOSE", "SOUN", "MULN", "FFIE", "PLUG", "FCEL", "LCID", "RIVN", "MARA", "RIOT", "BITF", "CLSK"}
+        movers = {"AUID", "AMBR", "SPWR", "BURU", "SLNH", "ONDS", "EOSE", "SOUN", "MULN", "FFIE", "PLUG", "FCEL", "LCID", "RIVN", "MARA", "RIOT", "BITF", "CLSK", "CRDO", "NBIS", "SMCI", "PLTR", "MSTR", "COIN", "HOOD", "HIMS", "ASTS", "RKLB", "LUNR", "IONQ", "RGTI", "QBTS", "SOFI", "NU", "GRAB", "ACHR", "JOBY", "DNA", "BBAI", "GME", "AMC", "SNDL", "TLRY"}
+        movers.update(st.session_state.syms)
+        try:
+            tr_h = "query1.finance." + "yahoo.com"
+            tr_p = "/v1/finance/trending/US?count=30"
+            tr_req = urllib.request.Request("https://" + tr_h + tr_p, headers={"User-Agent": "Mozilla/5.0"})
+            tr_js = pd.io.json.loads(urllib.request.urlopen(tr_req, timeout=4).read().decode("utf-8"))
+            for q in tr_js.get("finance", {}).get("result", [{}])[0].get("quotes", []):
+                s_c = q.get("symbol", "")
+                if s_c and s_c.isalpha() and len(s_c) <= 5:
+                    movers.add(s_c)
+        except Exception:
+            pass
         if FH_KEY:
             for cat in ["general", "merger"]:
                 try:
                     fh_u = "https://" + "finnhub.io/api/v1/news?category=" + cat + "&token=" + FH_KEY
                     for art in pd.io.json.loads(urllib.request.urlopen(fh_u, timeout=4).read().decode("utf-8"))[:30]:
-                        rel = str(art.get("related", ""))
-                        for tk_rel in rel.split(","):
+                        for tk_rel in str(art.get("related", "")).split(","):
                             c_tk = tk_rel.strip().upper()
                             if c_tk and c_tk.isalpha() and len(c_tk) <= 5:
                                 movers.add(c_tk)
-                except Exception:
+        except Exception:
                     pass
         for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
             try:
@@ -460,12 +471,8 @@ elif "Momentum" in nav_page:
                     s_code = q.get("symbol", "")
                     if s_code and s_code.isalpha() and len(s_code) <= 5:
                         movers.add(s_code)
-            except Exception:
+        except Exception:
                 pass
-        if custom_scan:
-            movers.update([x.strip() for x in custom_scan.split(",") if x.strip()])
-
-
         if custom_scan:
             movers.update([x.strip() for x in custom_scan.split(",") if x.strip()])
 
@@ -489,10 +496,11 @@ elif "Momentum" in nav_page:
                 if t_bars.empty:
                     continue
                 tp = (t_bars["High"] + t_bars["Low"] + t_bars["Close"]) / 3
-                vwap = float((tp * t_bars["Volume"]).sum() / max(1, t_bars["Volume"].sum()))
+                tot_tvol = float(t_bars["Volume"].sum())
+                vwap = float((tp * t_bars["Volume"]).sum() / tot_tvol) if tot_tvol > 0 else float(tp.mean())
                 abv = live_px >= vwap
                 avg_v = float(d_sub["Volume"].iloc[:-1].mean()) if len(d_sub) > 1 else float(d_sub["Volume"].mean())
-                r_vol = float(t_bars["Volume"].sum()) / max(1.0, avg_v)
+                r_vol = tot_tvol / max(1.0, avg_v)
                 rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
                 ema9 = float(sub["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
                 bar_vol_avg = float(sub["Volume"].iloc[-21:-1].mean()) if len(sub) > 21 else float(sub["Volume"].mean())
@@ -500,32 +508,26 @@ elif "Momentum" in nav_page:
                 bar_chg = ((live_px / float(sub["Close"].iloc[-2])) - 1) * 100
 
                 if bar_spike >= 4.0 and bar_chg >= 2.0 and abv and live_px >= ema9 and chg_p < 25 and rsi_5 < 75:
-                    act = "⚡ EARLY IGNITION"
-                    prio = 1
-                elif chg_p >= 10 and abv and r_vol >= 1.5 and rsi_5 < 72 and live_px >= ema9:
-                    act = "🚀 CATCH SQUEEZE"
-                    prio = 2
+                    act, prio = "⚡ EARLY IGNITION", 1
+                elif chg_p >= 10 and abv and (r_vol >= 1.2 or tot_tvol == 0) and rsi_5 < 72 and live_px >= ema9:
+                    act, prio = "🚀 CATCH SQUEEZE", 2
                 elif chg_p >= 25 and (rsi_5 >= 74 or live_px < ema9):
-                    act = "💰 TAKE +20-50% PROFIT"
-                    prio = 3
-                elif abv and (r_vol >= 2.0 or bar_spike >= 2.5) and rsi_5 < 68:
-                    act = "👀 VOLUME BUILDING"
-                    prio = 4
+                    act, prio = "💰 TAKE +20-50% PROFIT", 3
+                elif abv and (r_vol >= 1.5 or bar_spike >= 2.5 or chg_p >= 5.0) and rsi_5 < 68:
+                    act, prio = "👀 VOLUME BUILDING", 4
                 elif not abv:
-                    act = "🛑 BELOW VWAP (AVOID)"
-                    prio = 6
+                    act, prio = "🛑 BELOW VWAP (AVOID)", 6
                 else:
-                    act = "⚪ WATCH"
-                    prio = 5
+                    act, prio = "⚪ WATCH", 5
 
                 m_rows.append({"Prio": prio, "Symbol": s, "Live Price": live_px, "Move %": chg_p, "5m Spike": bar_spike, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Scalp Signal": act})
-            except Exception:
+        except Exception:
                 continue
 
         if not m_rows:
             st.warning("No stocks matched your price range right now. Try adjusting Min/Max price above.")
         else:
-            run_df = pd.DataFrame(m_rows).sort_values(by=["Prio", "5m Spike", "Move %"], ascending=[True, False, False]).drop(columns=["Prio"]).reset_index(drop=True)
+            run_df = pd.DataFrame(m_rows).sort_values(by=["Prio", "Move %", "5m Spike"], ascending=[True, False, False]).drop(columns=["Prio"]).reset_index(drop=True)
             s_pal = {"⚡ EARLY IGNITION": "background-color:#8B5CF6;color:white;font-weight:bold", "🚀 CATCH SQUEEZE": "background-color:#22C55E;color:white;font-weight:bold", "💰 TAKE +20-50% PROFIT": "background-color:#F59E0B;color:black;font-weight:bold", "👀 VOLUME BUILDING": "background-color:#3B82F6;color:white;font-weight:bold", "🛑 BELOW VWAP (AVOID)": "background-color:#EF4444;color:white", "⚪ WATCH": "background-color:#374151;color:white"}
             s_grid = st.dataframe(run_df.style.map(lambda v: s_pal.get(v, ""), subset=["Scalp Signal"]).format({"Live Price": "${:.4f}", "Move %": "{:+.2f}%", "5m Spike": "{:.1f}x", "Rel Vol": "{:.1f}x", "5m RSI": "{:.1f}", "VWAP": "${:.4f}"}), on_select="rerun", selection_mode="single-row", use_container_width=True, hide_index=True, height=380)
 
@@ -536,7 +538,9 @@ elif "Momentum" in nav_page:
             st.divider()
             st.subheader(f"⚡ Quick Scalp Profit Plan: {s_sym} ({scalp_shares} Shares @ ${e_px:.4f})")
             c1, c2, c3, c4, c5 = st.columns(5)
-            stp_p = min(sel_r["VWAP"] * 0.98, e_px * 0.92)
+            raw_vwap = sel_r["VWAP"] if sel_r["VWAP"] > 0 else e_px
+            stp_p = max(0.0001, min(raw_vwap * 0.98, e_px * 0.92))
+
             c1.metric("Position Cost", f"${e_px * scalp_shares:,.2f}", f"{scalp_shares} Shares")
             c2.metric("Hard Stop-Loss", f"${stp_p:.4f}", f"Max Loss: -${(e_px - stp_p) * scalp_shares:,.2f}")
             c3.metric("Target +20% (Quick)", f"${e_px * 1.20:.4f}", f"Profit: +${e_px * 0.20 * scalp_shares:,.2f}")
