@@ -424,8 +424,9 @@ elif "Momentum" in nav_page:
     st.caption(f"{sess_tag} | Scans for +20% to +50% penny runners and 0DTE reversals.")
 
     sc1, sc2, sc3, sc4 = st.columns(4)
-    min_px = sc1.number_input("Min Stock Price ($)", 0.05, 5.0, 0.20, 0.05)
-    max_px = sc2.number_input("Max Stock Price ($)", 1.0, 50.0, 15.0, 1.0)
+    min_px = sc1.number_input("Min Stock Price ($)", 0.01, 100.0, 0.20, 0.05)
+    max_px = sc2.number_input("Max Stock Price ($)", 0.10, 5000.0, 50.0, 1.0)
+
     scalp_shares = sc3.number_input("Scalp Share Size", min_value=10, value=100, step=50)
     custom_scan = sc4.text_input("Extra Tickers", placeholder="e.g. AUID, AMBR, SPWR").upper().strip()
 
