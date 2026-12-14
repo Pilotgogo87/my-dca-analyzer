@@ -438,6 +438,8 @@ elif "Momentum" in nav_page:
             st.rerun()
 
         movers = {"AUID", "AMBR", "SPWR", "BURU", "SLNH", "ONDS", "EOSE", "SOUN", "MULN", "FFIE", "PLUG", "FCEL", "LCID", "RIVN", "MARA", "RIOT", "BITF", "CLSK"}
+        movers.update(st.session_state.syms)
+
         if FH_KEY:
             for cat in ["general", "merger"]:
                 try:
@@ -502,7 +504,8 @@ elif "Momentum" in nav_page:
                 if bar_spike >= 4.0 and bar_chg >= 2.0 and abv and live_px >= ema9 and chg_p < 25 and rsi_5 < 75:
                     act = "⚡ EARLY IGNITION"
                     prio = 1
-                elif chg_p >= 10 and abv and r_vol >= 1.5 and rsi_5 < 72 and live_px >= ema9:
+                elif chg_p >= 10 and abv and (r_vol >= 1.5 or chg_p >= 12) and rsi_5 < 72 and live_px >= ema9:
+
                     act = "🚀 CATCH SQUEEZE"
                     prio = 2
                 elif chg_p >= 25 and (rsi_5 >= 74 or live_px < ema9):
