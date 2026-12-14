@@ -750,7 +750,7 @@ else:
             board = full_board[full_board["Vol"] > 1.5].reset_index(drop=True)
         elif flt == "Beating SPY":
             board = full_board[full_board["vs SPY"] > 0].reset_index(drop=True)
-                else:
+        else:
             board = full_board.copy()
         if board.empty:
             st.info("No stocks match that filter right now — showing full watchlist.")
