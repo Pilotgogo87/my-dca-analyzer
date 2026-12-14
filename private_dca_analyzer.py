@@ -482,46 +482,46 @@ elif "Momentum" in nav_page:
         day_m = yf.download(m_list, period="10d", interval="1d", group_by="ticker", auto_adjust=True, progress=False)
 
         m_rows = []
-                for s in m_list:
-            try:
-                sub = raw_m[s].dropna() if isinstance(raw_m.columns, pd.MultiIndex) else raw_m.dropna()
-                d_sub = day_m[s].dropna() if isinstance(day_m.columns, pd.MultiIndex) else day_m.dropna()
-                if len(sub) < 20 or len(d_sub) < 2:
-                    continue
-                live_px = float(sub["Close"].iloc[-1])
-                if not (min_px <= live_px <= max_px):
-                    continue
-                prev_c = float(d_sub["Close"].iloc[-2]) if sub.index[-1].date() == d_sub.index[-1].date() else float(d_sub["Close"].iloc[-1])
-                chg_p = ((live_px / prev_c) - 1) * 100
-                t_bars = sub[sub.index.date == sub.index[-1].date()]
-                if t_bars.empty:
-                    continue
-                tp = (t_bars["High"] + t_bars["Low"] + t_bars["Close"]) / 3
-                tot_tvol = float(t_bars["Volume"].sum())
-                vwap = float((tp * t_bars["Volume"]).sum() / tot_tvol) if tot_tvol > 0 else float(tp.mean())
-                abv = live_px >= vwap
-                avg_v = float(d_sub["Volume"].iloc[:-1].mean()) if len(d_sub) > 1 else float(d_sub["Volume"].mean())
-                r_vol = tot_tvol / max(1.0, avg_v)
-                rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
-                ema9 = float(sub["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
-                bar_vol_avg = float(sub["Volume"].iloc[-21:-1].mean()) if len(sub) > 21 else float(sub["Volume"].mean())
-                bar_spike = float(sub["Volume"].iloc[-1]) / max(1.0, bar_vol_avg)
-                bar_chg = ((live_px / float(sub["Close"].iloc[-2])) - 1) * 100
+            for s in m_list:
+        try:
+            sub = raw_m[s].dropna() if isinstance(raw_m.columns, pd.MultiIndex) else raw_m.dropna()
+            d_sub = day_m[s].dropna() if isinstance(day_m.columns, pd.MultiIndex) else day_m.dropna()
+            if len(sub) < 20 or len(d_sub) < 2:
+                continue
+            live_px = float(sub["Close"].iloc[-1])
+            if not (min_px <= live_px <= max_px):
+                continue
+            prev_c = float(d_sub["Close"].iloc[-2]) if sub.index[-1].date() == d_sub.index[-1].date() else float(d_sub["Close"].iloc[-1])
+            chg_p = ((live_px / prev_c) - 1) * 100
+            t_bars = sub[sub.index.date == sub.index[-1].date()]
+            if t_bars.empty:
+                continue
+            tp = (t_bars["High"] + t_bars["Low"] + t_bars["Close"]) / 3
+            tot_tvol = float(t_bars["Volume"].sum())
+            vwap = float((tp * t_bars["Volume"]).sum() / tot_tvol) if tot_tvol > 0 else float(tp.mean())
+            abv = live_px >= vwap
+            avg_v = float(d_sub["Volume"].iloc[:-1].mean()) if len(d_sub) > 1 else float(d_sub["Volume"].mean())
+            r_vol = tot_tvol / max(1.0, avg_v)
+            rsi_5 = float(calc_rsi(sub["Close"]).iloc[-1])
+            ema9 = float(sub["Close"].ewm(span=9, adjust=False).mean().iloc[-1])
+            bar_vol_avg = float(sub["Volume"].iloc[-21:-1].mean()) if len(sub) > 21 else float(sub["Volume"].mean())
+            bar_spike = float(sub["Volume"].iloc[-1]) / max(1.0, bar_vol_avg)
+            bar_chg = ((live_px / float(sub["Close"].iloc[-2])) - 1) * 100
 
-                if bar_spike >= 4.0 and bar_chg >= 2.0 and abv and live_px >= ema9 and chg_p < 25 and rsi_5 < 75:
-                    act, prio = "⚡ EARLY IGNITION", 1
-                elif chg_p >= 10 and abv and (r_vol >= 1.2 or tot_tvol == 0) and rsi_5 < 72 and live_px >= ema9:
-                    act, prio = "🚀 CATCH SQUEEZE", 2
-                elif chg_p >= 25 and (rsi_5 >= 74 or live_px < ema9):
-                    act, prio = "💰 TAKE +20-50% PROFIT", 3
-                elif abv and (r_vol >= 1.5 or bar_spike >= 2.5 or chg_p >= 5.0) and rsi_5 < 68:
-                    act, prio = "👀 VOLUME BUILDING", 4
-                elif not abv:
-                    act, prio = "🛑 BELOW VWAP (AVOID)", 6
-                else:
-                    act, prio = "⚪ WATCH", 5
+            if bar_spike >= 4.0 and bar_chg >= 2.0 and abv and live_px >= ema9 and chg_p < 25 and rsi_5 < 75:
+                act, prio = "⚡ EARLY IGNITION", 1
+            elif chg_p >= 10 and abv and (r_vol >= 1.2 or tot_tvol == 0) and rsi_5 < 72 and live_px >= ema9:
+                act, prio = "🚀 CATCH SQUEEZE", 2
+            elif chg_p >= 25 and (rsi_5 >= 74 or live_px < ema9):
+                act, prio = "💰 TAKE +20-50% PROFIT", 3
+            elif abv and (r_vol >= 1.5 or bar_spike >= 2.5 or chg_p >= 5.0) and rsi_5 < 68:
+                act, prio = "👀 VOLUME BUILDING", 4
+            elif not abv:
+                act, prio = "🛑 BELOW VWAP (AVOID)", 6
+            else:
+                act, prio = "⚪ WATCH", 5
 
-                m_rows.append({"Prio": prio, "Symbol": s, "Live Price": live_px, "Move %": chg_p, "5m Spike": bar_spike, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Scalp Signal": act})
+            m_rows.append({"Prio": prio, "Symbol": s, "Live Price": live_px, "Move %": chg_p, "5m Spike": bar_spike, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Scalp Signal": act})
             except Exception:
                 continue
 
