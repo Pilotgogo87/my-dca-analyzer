@@ -408,6 +408,9 @@ if nav_page == "💼 My Real Portfolio (IBKR)":
         hide_index=True,
         height=650
     )
+    elif "Momentum" in nav_page:
+    st.title("🚀 Live Momentum Squeeze & 0DTE Options Scalper")
+
     now_et = pd.Timestamp.now(tz="America/New_York")
     hr_min = now_et.hour * 60 + now_et.minute
     if now_et.weekday() >= 5 or hr_min < 240 or hr_min >= 1200:
