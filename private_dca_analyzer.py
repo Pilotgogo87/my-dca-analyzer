@@ -408,7 +408,7 @@ if nav_page == "💼 My Real Portfolio (IBKR)":
         hide_index=True,
         height=650
     )
-    elif "Momentum" in nav_page:
+elif "Momentum" in nav_page:
     st.title("🚀 Live Momentum Squeeze & 0DTE Options Scalper")
 
     now_et = pd.Timestamp.now(tz="America/New_York")
