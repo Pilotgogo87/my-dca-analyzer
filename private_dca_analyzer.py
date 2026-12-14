@@ -408,7 +408,10 @@ if nav_page == "💼 My Real Portfolio (IBKR)":
         hide_index=True,
         height=650
     )
-    now_et = pd.Timestamp.now(tz="America/New_York")
+elif "Momentum" in nav_page:
+    st.title("🚀 Live Momentum Squeeze & 0DTE Options Scalper")
+
+    now_etl = pd.Timestamp.now(tz="America/New_York")
     hr_min = now_et.hour * 60 + now_et.minute
     if now_et.weekday() >= 5 or hr_min < 240 or hr_min >= 1200:
         sess_tag = "⚪ US MARKET CLOSED (Pre-Market opens 10:00 CET / 04:00 ET)"
@@ -750,7 +753,7 @@ else:
             board = full_board[full_board["Vol"] > 1.5].reset_index(drop=True)
         elif flt == "Beating SPY":
             board = full_board[full_board["vs SPY"] > 0].reset_index(drop=True)
-                else:
+        else:
             board = full_board.copy()
         if board.empty:
             st.info("No stocks match that filter right now — showing full watchlist.")
