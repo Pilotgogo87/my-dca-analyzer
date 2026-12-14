@@ -522,7 +522,7 @@ elif "Momentum" in nav_page:
                 act, prio = "⚪ WATCH", 5
 
             m_rows.append({"Prio": prio, "Symbol": s, "Live Price": live_px, "Move %": chg_p, "5m Spike": bar_spike, "Rel Vol": r_vol, "5m RSI": rsi_5, "VWAP": vwap, "Scalp Signal": act})
-            except Exception:
+        except Exception:
                 continue
 
         if not m_rows:
