@@ -459,7 +459,7 @@ elif "Momentum" in nav_page:
                             c_tk = tk_rel.strip().upper()
                             if c_tk and c_tk.isalpha() and len(c_tk) <= 5:
                                 movers.add(c_tk)
-        except Exception:
+          except Exception:
                     pass
         for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
             try:
