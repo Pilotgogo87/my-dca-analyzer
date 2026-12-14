@@ -461,7 +461,7 @@ elif "Momentum" in nav_page:
                                 movers.add(c_tk)
                 except Exception:
                     pass
-        for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
+              for scr in ["day_gainers", "small_cap_gainers", "most_actives", "aggressive_small_caps", "undervalued_growth_stocks"]:
             try:
                 host = "query1.finance." + "yahoo.com"
                 path = "/v1/finance/screener/predefined/saved?formatted=false&scrIds=" + scr + "&count=50"
@@ -471,8 +471,9 @@ elif "Momentum" in nav_page:
                     s_code = q.get("symbol", "")
                     if s_code and s_code.isalpha() and len(s_code) <= 5:
                         movers.add(s_code)
-                 except Exception:
+            except Exception:
                 pass
+
         if custom_scan:
             movers.update([x.strip() for x in custom_scan.split(",") if x.strip()])
 
