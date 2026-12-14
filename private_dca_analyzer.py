@@ -411,7 +411,7 @@ if nav_page == "💼 My Real Portfolio (IBKR)":
 elif "Momentum" in nav_page:
     st.title("🚀 Live Momentum Squeeze & 0DTE Options Scalper")
 
-    now_etl = pd.Timestamp.now(tz="America/New_York")
+    now_et = pd.Timestamp.now(tz="America/New_York")
     hr_min = now_et.hour * 60 + now_et.minute
     if now_et.weekday() >= 5 or hr_min < 240 or hr_min >= 1200:
         sess_tag = "⚪ US MARKET CLOSED (Pre-Market opens 10:00 CET / 04:00 ET)"
